@@ -1,1 +1,756 @@
-
+{
+  "version": 1,
+  "entries": [
+    {
+      "keywords": [
+        "点头",
+        "颔首"
+      ],
+      "duration": 1.4,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamAngleY": 0
+          }
+        },
+        {
+          "time": 0.3,
+          "values": {
+            "ParamAngleY": -13
+          }
+        },
+        {
+          "time": 0.6,
+          "values": {
+            "ParamAngleY": 3
+          }
+        },
+        {
+          "time": 0.95,
+          "values": {
+            "ParamAngleY": -9
+          }
+        },
+        {
+          "time": 1.25,
+          "values": {
+            "ParamAngleY": 2
+          }
+        },
+        {
+          "time": 1.4,
+          "values": {
+            "ParamAngleY": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "歪头",
+        "侧头",
+        "偏了偏头"
+      ],
+      "duration": 1.6,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamAngleZ": 0
+          }
+        },
+        {
+          "time": 0.45,
+          "values": {
+            "ParamAngleZ": 14,
+            "ParamAngleX": 4
+          }
+        },
+        {
+          "time": 1.25,
+          "values": {
+            "ParamAngleZ": 14,
+            "ParamAngleX": 4
+          }
+        },
+        {
+          "time": 1.6,
+          "values": {
+            "ParamAngleZ": 0,
+            "ParamAngleX": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "摇头",
+        "拒绝"
+      ],
+      "duration": 1.5,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamAngleX": 0
+          }
+        },
+        {
+          "time": 0.25,
+          "values": {
+            "ParamAngleX": 14
+          }
+        },
+        {
+          "time": 0.55,
+          "values": {
+            "ParamAngleX": -14
+          }
+        },
+        {
+          "time": 0.85,
+          "values": {
+            "ParamAngleX": 11
+          }
+        },
+        {
+          "time": 1.15,
+          "values": {
+            "ParamAngleX": -8
+          }
+        },
+        {
+          "time": 1.5,
+          "values": {
+            "ParamAngleX": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "害羞",
+        "低下头",
+        "脸红",
+        "低头"
+      ],
+      "duration": 2.2,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamAngleY": 0,
+            "ParamAngleZ": 0,
+            "ParamEyeBallY": 0,
+            "ParamMouthForm": 0,
+            "key7": 0
+          }
+        },
+        {
+          "time": 0.45,
+          "values": {
+            "ParamAngleY": -13,
+            "ParamAngleZ": -7,
+            "ParamEyeBallY": -0.55,
+            "ParamMouthForm": -0.4,
+            "key7": 1
+          }
+        },
+        {
+          "time": 1.7,
+          "values": {
+            "ParamAngleY": -14,
+            "ParamAngleZ": -8,
+            "ParamEyeBallY": -0.5,
+            "ParamMouthForm": -0.45,
+            "key7": 1
+          }
+        },
+        {
+          "time": 2.2,
+          "values": {
+            "ParamAngleY": 0,
+            "ParamAngleZ": 0,
+            "ParamEyeBallY": 0,
+            "ParamMouthForm": 0,
+            "key7": -1
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "笑",
+        "微笑",
+        "笑了一下",
+        "唇角"
+      ],
+      "duration": 2.2,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamMouthForm": 0,
+            "EyeSmile": 0,
+            "MouthSmile_L": 0,
+            "MouthSmile_R": 0,
+            "CheeckPuff": 0
+          }
+        },
+        {
+          "time": 0.35,
+          "values": {
+            "ParamMouthForm": 0.95,
+            "EyeSmile": 0.85,
+            "MouthSmile_L": 0.95,
+            "MouthSmile_R": 0.95,
+            "CheeckPuff": 0.25
+          }
+        },
+        {
+          "time": 1.6,
+          "values": {
+            "ParamMouthForm": 0.9,
+            "EyeSmile": 0.8,
+            "MouthSmile_L": 0.9,
+            "MouthSmile_R": 0.9,
+            "CheeckPuff": 0.2
+          }
+        },
+        {
+          "time": 2.2,
+          "values": {
+            "ParamMouthForm": 0,
+            "EyeSmile": 0,
+            "MouthSmile_L": 0,
+            "MouthSmile_R": 0,
+            "CheeckPuff": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "叹气",
+        "垂头",
+        "泄气",
+        "低头叹气"
+      ],
+      "duration": 2.4,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamAngleY": 0,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "ParamMouthForm": 0
+          }
+        },
+        {
+          "time": 0.6,
+          "values": {
+            "ParamAngleY": -16,
+            "ParamBrowLY": -0.7,
+            "ParamBrowRY": -0.7,
+            "ParamMouthForm": -0.5
+          }
+        },
+        {
+          "time": 1.8,
+          "values": {
+            "ParamAngleY": -16,
+            "ParamBrowLY": -0.65,
+            "ParamBrowRY": -0.65,
+            "ParamMouthForm": -0.45
+          }
+        },
+        {
+          "time": 2.4,
+          "values": {
+            "ParamAngleY": 0,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "ParamMouthForm": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "惊讶",
+        "愣",
+        "瞪大眼",
+        "睁大眼"
+      ],
+      "duration": 1.8,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamEyeLOpen": 1,
+            "ParamEyeROpen": 1,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "BrowInnerUp": 0,
+            "ParamMouthOpenY": 0,
+            "ParamMouthForm": 0
+          }
+        },
+        {
+          "time": 0.22,
+          "values": {
+            "ParamEyeLOpen": 1.5,
+            "ParamEyeROpen": 1.5,
+            "ParamBrowLY": 1,
+            "ParamBrowRY": 1,
+            "BrowInnerUp": 0.9,
+            "ParamMouthOpenY": 0.75,
+            "ParamMouthForm": -0.3
+          }
+        },
+        {
+          "time": 1.3,
+          "values": {
+            "ParamEyeLOpen": 1.45,
+            "ParamEyeROpen": 1.45,
+            "ParamBrowLY": 0.9,
+            "ParamBrowRY": 0.9,
+            "BrowInnerUp": 0.8,
+            "ParamMouthOpenY": 0.65,
+            "ParamMouthForm": -0.25
+          }
+        },
+        {
+          "time": 1.8,
+          "values": {
+            "ParamEyeLOpen": 1,
+            "ParamEyeROpen": 1,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "BrowInnerUp": 0,
+            "ParamMouthOpenY": 0,
+            "ParamMouthForm": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "生气",
+        "瞪",
+        "怒",
+        "鼓起脸"
+      ],
+      "duration": 2,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "CheeckPuff": 0,
+            "key1": 0
+          }
+        },
+        {
+          "time": 0.35,
+          "values": {
+            "ParamBrowLY": -0.8,
+            "ParamBrowRY": -0.8,
+            "CheeckPuff": 0.8,
+            "ParamMouthForm": -0.6
+          }
+        },
+        {
+          "time": 1.6,
+          "values": {
+            "ParamBrowLY": -0.75,
+            "ParamBrowRY": -0.75,
+            "CheeckPuff": 0.75,
+            "ParamMouthForm": -0.55
+          }
+        },
+        {
+          "time": 2,
+          "values": {
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0,
+            "CheeckPuff": 0,
+            "ParamMouthForm": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "凑近",
+        "靠近",
+        "凑过来",
+        "贴近"
+      ],
+      "duration": 1.8,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "LeanInput": 0,
+            "PositionZ": 0
+          }
+        },
+        {
+          "time": 0.55,
+          "values": {
+            "LeanInput": -1,
+            "PositionZ": 6
+          }
+        },
+        {
+          "time": 1.3,
+          "values": {
+            "LeanInput": -1,
+            "PositionZ": 6
+          }
+        },
+        {
+          "time": 1.8,
+          "values": {
+            "LeanInput": 0,
+            "PositionZ": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "后退",
+        "往后",
+        "退开",
+        "拉开距离"
+      ],
+      "duration": 1.6,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "LeanInput": 0
+          }
+        },
+        {
+          "time": 0.45,
+          "values": {
+            "LeanInput": 1
+          }
+        },
+        {
+          "time": 1.2,
+          "values": {
+            "LeanInput": 1
+          }
+        },
+        {
+          "time": 1.6,
+          "values": {
+            "LeanInput": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "开心",
+        "高兴",
+        "雀跃",
+        "兴奋"
+      ],
+      "duration": 2.2,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamMouthForm": 0,
+            "EyeSmile": 0,
+            "ParamAngleZ": 0
+          }
+        },
+        {
+          "time": 0.35,
+          "values": {
+            "ParamMouthForm": 0.85,
+            "EyeSmile": 0.6,
+            "MouthSmile_L": 0.7,
+            "MouthSmile_R": 0.7,
+            "ParamAngleZ": 8
+          }
+        },
+        {
+          "time": 0.8,
+          "values": {
+            "ParamMouthForm": 0.85,
+            "EyeSmile": 0.6,
+            "ParamAngleZ": -6
+          }
+        },
+        {
+          "time": 1.4,
+          "values": {
+            "ParamMouthForm": 0.8,
+            "EyeSmile": 0.55,
+            "ParamAngleZ": 5
+          }
+        },
+        {
+          "time": 2.2,
+          "values": {
+            "ParamMouthForm": 0,
+            "EyeSmile": 0,
+            "MouthSmile_L": 0,
+            "MouthSmile_R": 0,
+            "ParamAngleZ": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "无语",
+        "翻白眼",
+        "白眼"
+      ],
+      "duration": 1.8,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "ParamEyeBallY": 0,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0
+          }
+        },
+        {
+          "time": 0.3,
+          "values": {
+            "ParamEyeBallY": 1,
+            "ParamBrowLY": -0.5,
+            "ParamBrowRY": -0.5
+          }
+        },
+        {
+          "time": 1.3,
+          "values": {
+            "ParamEyeBallY": 0.95,
+            "ParamBrowLY": -0.45,
+            "ParamBrowRY": -0.45
+          }
+        },
+        {
+          "time": 1.8,
+          "values": {
+            "ParamEyeBallY": 0,
+            "ParamBrowLY": 0,
+            "ParamBrowRY": 0
+          }
+        }
+      ]
+    },
+    {
+      "keywords": [
+        "基准_高挥手",
+        "高挥手",
+        "举起手挥"
+      ],
+      "prompt": "基准_高挥手",
+      "duration": 1.83,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "Param59": 0,
+            "Param60": 0,
+            "Param62": 0,
+            "RHand": 0
+          }
+        },
+        {
+          "time": 0.067,
+          "values": {
+            "Param59": -0.0637,
+            "Param60": 0.0172,
+            "Param62": 0.0637,
+            "RHand": 1
+          }
+        },
+        {
+          "time": 0.433,
+          "values": {
+            "Param59": -1,
+            "Param60": 0.27,
+            "Param62": 1,
+            "RHand": 0.8227
+          }
+        },
+        {
+          "time": 0.767,
+          "values": {
+            "Param59": -0.75,
+            "Param60": 0.1525,
+            "Param62": 0.8438,
+            "RHand": 0.4817
+          }
+        },
+        {
+          "time": 1.1,
+          "values": {
+            "Param59": -1,
+            "Param60": 0.19,
+            "Param62": 1,
+            "RHand": 0.1494
+          }
+        },
+        {
+          "time": 1.433,
+          "values": {
+            "Param59": 0,
+            "Param60": 0,
+            "Param62": 0,
+            "RHand": 0
+          }
+        },
+        {
+          "time": 1.833,
+          "values": {
+            "Param59": 0,
+            "Param60": 0,
+            "Param62": 0,
+            "RHand": 0
+          }
+        }
+      ],
+      "source": "manual",
+      "createdAt": "2026-12-12T11:48:28.722Z"
+    },
+    {
+      "keywords": [
+        "基准_挥手",
+        "挥手",
+        "招手",
+        "打招呼",
+        "挥了挥"
+      ],
+      "prompt": "基准_挥手",
+      "duration": 1.08,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "Param59": 0,
+            "Param60": 0,
+            "Param62": 0,
+            "RHand": 0
+          }
+        },
+        {
+          "time": 0.167,
+          "values": {
+            "Param59": -0.04,
+            "Param60": 0.43,
+            "Param62": 0.17,
+            "RHand": 1
+          }
+        },
+        {
+          "time": 0.333,
+          "values": {
+            "Param59": 0.05,
+            "Param60": 0.55,
+            "Param62": 0.27,
+            "RHand": 0.9128
+          }
+        },
+        {
+          "time": 0.583,
+          "values": {
+            "Param59": 0.0392,
+            "Param60": 0.4312,
+            "Param62": 0.2117,
+            "RHand": 0.568
+          }
+        },
+        {
+          "time": 0.833,
+          "values": {
+            "Param59": 0.05,
+            "Param60": 0.55,
+            "Param62": 0.27,
+            "RHand": 0.1826
+          }
+        },
+        {
+          "time": 1.083,
+          "values": {
+            "Param59": 0,
+            "Param60": 0,
+            "Param62": 0,
+            "RHand": 0
+          }
+        }
+      ],
+      "source": "manual",
+      "createdAt": "2026-12-12T12:07:58.706Z"
+    },
+    {
+      "keywords": [
+        "手位三连"
+      ],
+      "prompt": "手位三连",
+      "duration": 3,
+      "frames": [
+        {
+          "time": 0,
+          "values": {
+            "Param62": 0,
+            "Param60": 0
+          }
+        },
+        {
+          "time": 0.333,
+          "values": {
+            "Param62": 0,
+            "Param60": 0
+          }
+        },
+        {
+          "time": 1,
+          "values": {
+            "Param62": 1,
+            "Param60": 0.22
+          }
+        },
+        {
+          "time": 1.667,
+          "values": {
+            "Param62": 1,
+            "Param60": 0.18
+          }
+        },
+        {
+          "time": 2.333,
+          "values": {
+            "Param62": 0.65,
+            "Param60": -0.07
+          }
+        },
+        {
+          "time": 3,
+          "values": {
+            "Param62": 0.65,
+            "Param60": -0.07
+          }
+        }
+      ],
+      "source": "manual",
+      "createdAt": "2026-12-12T14:08:00.006Z"
+    }
+  ]
+}

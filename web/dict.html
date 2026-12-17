@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲲chat · 动作库</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0f141b; color: #dfe9f5;
+    font: 13px/1.5 "Microsoft YaHei", system-ui, sans-serif; overflow: hidden; }
+  #wrap { display: flex; height: 100%; }
+  #side { width: 300px; flex: 0 0 auto; border-right: 1px solid #22303f;
+    display: flex; flex-direction: column; background: #111820; }
+  #top { padding: 12px; border-bottom: 1px solid #22303f; }
+  #top h1 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: #8fd0ff; }
+  #top .sub { font-size: 11px; color: #6c8399; margin-bottom: 10px; }
+  input[type=text], textarea, select {
+    width: 100%; background: #0c1219; color: #dfe9f5; border: 1px solid #2b3f52;
+    border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12px; outline: none; }
+  input:focus, textarea:focus { border-color: #4a86c8; }
+  button { background: #1d2b3a; color: #cfe0f0; border: 1px solid #2f4459; border-radius: 7px;
+    padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  button:hover { background: #26384b; }
+  button.main { background: #2a5c98; border-color: #3a76bd; color: #fff; }
+  button.main:hover { background: #346cb0; }
+  button.danger { background: #5a2230; border-color: #7a2f42; color: #ffb3c1; }
+  button.danger:hover { background: #6d2a3b; }
+  #list { flex: 1; overflow-y: auto; padding: 8px; }
+  .item { padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; margin-bottom: 4px; }
+  .item:hover { background: #18222d; }
+  .item.on { background: #1c2c3d; border-color: #3a6a9e; }
+  .item .kw { font-size: 12px; color: #dfe9f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { font-size: 10px; color: #5f7c96; margin-top: 2px; display: flex; gap: 6px; }
+  .tag { padding: 0 5px; border-radius: 4px; font-size: 10px; }
+  .tag.ai { background: #3b2d5a; color: #c9a8ff; }
+  .tag.man { background: #1e4033; color: #7fd6a8; }
+  #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #head { padding: 12px 14px; border-bottom: 1px solid #22303f; display: flex; gap: 10px; align-items: center; }
+  #head #title { flex: 1; font-size: 13px; color: #8fd0ff; }
+  #body { flex: 1; overflow-y: auto; padding: 14px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; color: #7d95ab; margin-bottom: 4px; }
+  textarea { min-height: 260px; font-family: Consolas, monospace; font-size: 12px; line-height: 1.6; resize: vertical; }
+  #status { padding: 8px 14px; font-size: 11px; color: #6c8399; border-top: 1px solid #22303f; }
+  #empty { color: #5a7186; text-align: center; padding: 60px 20px; font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="side">
+    <div id="top">
+      <h1>动作库</h1>
+      <div class="sub" id="count">—</div>
+      <input id="search" type="text" placeholder="搜关键词 / 描写…">
+      <div class="row" style="margin-top:8px">
+        <button id="addNew">新建</button>
+        <button id="refresh">刷新</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="main">
+    <div id="head">
+      <div id="title">选一条动作</div>
+      <button class="main" id="play">▶ 播放</button>
+      <button id="save">保存</button>
+      <button class="danger" id="del">删除</button>
+    </div>
+    <div id="body">
+      <div class="field">
+        <label>关键词（英文逗号分隔，命中任意一个就用这套动作）</label>
+        <input id="keywords" type="text" placeholder="挥手, 打招呼, 招手">
+      </div>
+      <div class="field">
+        <label>时长（秒）</label>
+        <input id="duration" type="text" placeholder="2.6">
+      </div>
+      <div class="field">
+        <label>关键帧 frames（JSON 数组，格式 [{ "time": 0, "values": { "参数名": 数值 } }]）</label>
+        <textarea id="frames" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div id="status">就绪</div>
+  </div>
+</div>
+<script src="/web/i18n.js"></script>
+<script>
+let dict = { version: 1, entries: [] };
+let current = -1;
+let filter = '';
+
+const $ = (s) => document.querySelector(s);
+
+// /api/reload-dict 现在要令牌：从同源的 /api/token 拿
+async function token() {
+  try { return (await (await fetch('/api/token')).json()).token || ''; } catch { return ''; }
+}
+
+function status(msg, err) {
+  const el = $('#status');
+  el.textContent = msg;
+  el.style.color = err ? '#ff8a8a' : '#6c8399';
+}
+
+function render() {
+  const list = $('#list');
+  const f = filter.trim().toLowerCase();
+  list.innerHTML = '';
+  const shown = dict.entries
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => {
+      if (!f) return true;
+      const kws = (e.keywords || []).join(' ');
+      return (kws + ' ' + (e.prompt || '')).toLowerCase().includes(f);
+    });
+  if (!shown.length) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:#5a7186;font-size:12px">没有匹配的动作</div>';
+  }
+  for (const { e, i } of shown) {
+    const div = document.createElement('div');
+    div.className = 'item' + (i === current ? ' on' : '');
+    const kw = document.createElement('div');
+    kw.className = 'kw';
+    kw.setAttribute('data-noi18n', '');
+    kw.textContent = (e.keywords || []).join(' / ') || '(未命名)';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const tag = document.createElement('span');
+    const isAI = e.source === 'jingyu';
+    tag.className = 'tag ' + (isAI ? 'ai' : 'man');
+    tag.textContent = isAI ? 'AI生成' : '手写';
+    meta.appendChild(tag);
+    const d = document.createElement('span');
+    d.textContent = (e.duration || 0).toFixed(1) + 's';
+    meta.appendChild(d);
+    const n = document.createElement('span');
+    n.textContent = (e.frames || []).length + ' 帧';
+    meta.appendChild(n);
+    div.appendChild(kw);
+    div.appendChild(meta);
+    div.onclick = () => select(i);
+    list.appendChild(div);
+  }
+  const ai = dict.entries.filter(e => e.source === 'jingyu').length;
+  $('#count').textContent = '共 ' + dict.entries.length + ' 条 · AI 生成 ' + ai + ' 条';
+}
+
+function select(i) {
+  current = i;
+  const e = dict.entries[i];
+  if (!e) return;
+  $('#title').textContent = (e.keywords || []).join(' / ') || '(未命名)';
+  $('#keywords').value = (e.keywords || []).join(', ');
+  $('#duration').value = e.duration || 2;
+  $('#frames').value = JSON.stringify(e.frames || [], null, 2);
+  render();
+}
+
+async function load() {
+  try {
+    dict = await window.whale.getDict();
+    if (!dict || !Array.isArray(dict.entries)) dict = { version: 1, entries: [] };
+    render();
+    status('已载入 ' + dict.entries.length + ' 条');
+  } catch (e) {
+    status('载入失败：' + (e.message || e), true);
+  }
+}
+
+$('#search').addEventListener('input', (e) => { filter = e.target.value; render(); });
+
+$('#refresh').onclick = () => load();
+
+$('#addNew').onclick = () => {
+  dict.entries.push({
+    keywords: ['新动作'],
+    duration: 2,
+    frames: [
+      { time: 0, values: {} },
+      { time: 0.6, values: { ParamAngleZ: 10 } },
+      { time: 1.4, values: {} }
+    ],
+    source: 'manual'
+  });
+  select(dict.entries.length - 1);
+  status('已新建，记得点保存');
+};
+
+$('#save').onclick = async () => {
+  if (current < 0) return status('先选一条', true);
+  const e = dict.entries[current];
+  if (!e) return;
+  try {
+    const frames = JSON.parse($('#frames').value);
+    if (!Array.isArray(frames) || !frames.length) throw new Error('frames 必须是非空数组');
+    for (const f of frames) {
+      if (typeof f.time !== 'number') throw new Error('每帧必须有数字 time');
+      if (!f.values || typeof f.values !== 'object') throw new Error('每帧必须有 values 对象');
+    }
+    e.frames = frames;
+    e.keywords = $('#keywords').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    e.duration = Number($('#duration').value) || 2;
+    const r = await window.whale.saveDict(dict);
+    if (!r || r.ok === false) throw new Error((r && r.error) || '写入失败');
+    // 让 server 重读（现在这个接口要令牌）
+    try { await fetch('/api/reload-dict', { method: 'POST', headers: { Authorization: 'Bearer ' + await token() } }); } catch (e2) { }
+    render();
+    status('已保存');
+  } catch (err) {
+    status('保存失败：' + (err.message || err), true);
+  }
+};
+
+$('#del').onclick = async () => {
+  if (current < 0) return status('先选一条', true);
+  const e = dict.entries[current];
+  if (!confirm('删除「' + ((e.keywords || []).join('/') || '未命名') + '」？')) return;
+  dict.entries.splice(current, 1);
+  current = -1;
+  const r = await window.whale.saveDict(dict);
+  try { await fetch('/api/reload-dict', { method: 'POST', headers: { Authorization: 'Bearer ' + await token() } }); } catch (e2) { }
+  render();
+  status(r && r.ok ? '已删除' : '删除后写入失败', !(r && r.ok));
+};
+
+$('#play').onclick = () => {
+  if (current < 0) return status('先选一条', true);
+  const e = dict.entries[current];
+  if (!e) return;
+  let frames;
+  try { frames = JSON.parse($('#frames').value); } catch (err) { return status('frames JSON 有错', true); }
+  const dur = Number($('#duration').value) || 2;
+  window.whale.previewAction({ trajectory: { duration: dur, frames }, gestures: e.gesture ? [e.gesture] : null });
+  status('播放中：' + (e.keywords || []).join('/'));
+};
+
+load();
+</script>
+</body>
+</html>

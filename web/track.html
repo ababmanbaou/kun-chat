@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲲chat · 鼠标追踪</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px 20px 24px;
+    font: 13px/1.6 "Microsoft YaHei UI", system-ui, sans-serif;
+    background: #0f141b; color: #dfe9f5;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; letter-spacing: .5px; }
+  .sub { color: #7f93a8; font-size: 12px; margin-bottom: 16px; }
+  fieldset {
+    border: 1px solid #22303f; border-radius: 10px;
+    background: #131a23; padding: 12px 14px 14px; margin: 0 0 14px;
+  }
+  legend { color: #7fb3e8; font-size: 12px; padding: 0 6px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 9px 0; }
+  .row label { flex: 0 0 62px; color: #a9bbcd; font-size: 12px; }
+  .row input[type=range] { flex: 1; accent-color: #4f9ee8; }
+  .val { flex: 0 0 46px; text-align: right; color: #8fd0ff; font-variant-numeric: tabular-nums; }
+  .foot { display: flex; gap: 10px; margin-top: 6px; }
+  button {
+    padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    background: #1d2b3a; border: 1px solid #2f4a63; color: #cfe3f7;
+  }
+  button.primary { background: #2563a8; border-color: #3d84c9; color: #fff; }
+  button:hover { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+<h1>鼠标追踪 · 数值</h1>
+<div class="sub">保存到配置文件，即时生效</div>
+
+<fieldset>
+  <legend>眼睛</legend>
+  <div class="row"><label>眼球 X</label><input type="range" id="eyeX" min="0" max="1" step="0.01"><span class="val" id="eyeXv"></span></div>
+  <div class="row"><label>眼球 Y</label><input type="range" id="eyeY" min="0" max="1" step="0.01"><span class="val" id="eyeYv"></span></div>
+</fieldset>
+
+<fieldset>
+  <legend>头</legend>
+  <div class="row"><label>左右 X</label><input type="range" id="headX" min="0" max="30" step="1"><span class="val" id="headXv"></span></div>
+  <div class="row"><label>上下 Y</label><input type="range" id="headY" min="0" max="30" step="1"><span class="val" id="headYv"></span></div>
+  <div class="row"><label>歪头 Z</label><input type="range" id="headZ" min="0" max="30" step="1"><span class="val" id="headZv"></span></div>
+</fieldset>
+
+<fieldset>
+  <legend>腰</legend>
+  <div class="row"><label>侧倾 Z</label><input type="range" id="bodyZ" min="0" max="30" step="1"><span class="val" id="bodyZv"></span></div>
+  <div class="row"><label>前后 X</label><input type="range" id="bodyX" min="0" max="30" step="1"><span class="val" id="bodyXv"></span></div>
+</fieldset>
+
+<div class="foot">
+  <button class="primary" id="reset">恢复默认</button>
+  <button id="close">关闭</button>
+</div>
+
+<script src="/web/i18n.js"></script>
+<script>
+const KEYS = ['eyeX', 'eyeY', 'headX', 'headY', 'headZ', 'bodyZ', 'bodyX']
+const DEFAULTS = { eyeX: 0.4, eyeY: 0.35, headX: 22, headY: 29, headZ: 16, bodyZ: 16, bodyX: 14 }
+
+function paint() {
+  for (const k of KEYS) {
+    const el = document.getElementById(k)
+    const v = document.getElementById(k + 'v')
+    if (el && v) v.textContent = el.value
+  }
+}
+
+function fill(cfg) {
+  const t = (cfg && cfg.track) || DEFAULTS
+  for (const k of KEYS) {
+    const el = document.getElementById(k)
+    if (el && typeof t[k] === 'number') el.value = t[k]
+  }
+  paint()
+}
+
+async function boot() {
+  fill(await window.whale.getConfig())
+  for (const k of KEYS) {
+    const el = document.getElementById(k)
+    if (el) el.addEventListener('input', () => {
+      document.getElementById(k + 'v').textContent = el.value
+      window.whale.setTrack({ [k]: Number(el.value) })
+    })
+  }
+  document.getElementById('reset').onclick = async () => {
+    await window.whale.setTrack({ ...DEFAULTS })
+    fill({ track: DEFAULTS })
+  }
+  document.getElementById('close').onclick = () => window.close()
+}
+
+boot()
+</script>
+</body>
+</html>

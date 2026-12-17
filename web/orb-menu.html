@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 菜单</title>
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;
+    font:12px/1.5 "Microsoft YaHei",system-ui,sans-serif;}
+  #menu{box-sizing:border-box;background:rgba(20,30,42,.97);
+    border:1px solid rgba(90,140,190,.4);border-radius:10px;padding:6px;min-width:132px;height:100%;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);}
+  #menu div{padding:7px 10px;border-radius:6px;color:#c9d8e6;cursor:pointer;font-size:12px;}
+  #menu div:hover{background:rgba(79,157,224,.22);color:#fff;}
+  #menu div.sep{height:1px;padding:0;margin:4px 6px;background:rgba(90,140,190,.25);cursor:default;}
+</style>
+</head>
+<body>
+<div id="menu">
+  <div data-act="history">聊天历史</div>
+  <div data-act="pass">鼠标穿透</div>
+  <div data-act="hide">隐藏角色</div>
+  <div data-act="reset">重置位置</div>
+  <div class="sep"></div>
+  <div data-act="quit">退出</div>
+</div>
+<script src="/web/i18n.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+let cfg = {}
+async function boot() {
+  cfg = await window.whale.getConfig()
+}
+$('#menu').addEventListener('click', async (e) => {
+  const act = e.target.dataset.act
+  if (!act) return
+  if (act === 'history') window.whale.openHistory()
+  if (act === 'pass') await window.whale.setClickThrough(!cfg.clickThrough)
+  if (act === 'hide') await window.whale.setVisible(false)
+  if (act === 'reset') await window.whale.reset(false)
+  if (act === 'quit') window.whale.quit()
+  window.whale.closeOrbMenu()
+})
+document.addEventListener('keydown', e => { if (e.key === 'Escape') window.whale.closeOrbMenu() })
+window.addEventListener('blur', () => window.whale.closeOrbMenu())
+boot()
+</script>
+</body>
+</html>

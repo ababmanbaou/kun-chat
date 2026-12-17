@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲲chat · 动作编排</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 18px 20px;
+    font: 13px/1.6 "Microsoft YaHei UI", system-ui, sans-serif;
+    background: #0f141b; color: #dfe9f5;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #7f93a8; font-size: 12px; margin-bottom: 14px; }
+  .cols { display: flex; gap: 14px; align-items: flex-start; }
+
+  .box { border: 1px solid #22303f; border-radius: 10px; background: #131a23; padding: 10px 12px; }
+  .box h2 { font-size: 12px; color: #7fb3e8; margin: 0 0 8px; font-weight: 600; }
+  .left { flex: 0 0 210px; }
+  .right { flex: 1; min-width: 0; }
+
+  .gesture {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer;
+    color: #c3d4e6; border: 1px solid transparent;
+  }
+  .gesture:hover { background: #1a2733; border-color: #2c4256; }
+  .gesture .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gesture .code { color: #5f7c96; font-size: 11px; }
+
+  .emo {
+    border: 1px solid #22303f; border-radius: 9px; padding: 8px 10px;
+    margin-bottom: 8px; background: #111820;
+  }
+  .emo.active { border-color: #3d84c9; background: #16232f; }
+  .emo .top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .emo .key { flex: 1; font-weight: 600; color: #a9d2ff; cursor: pointer; }
+  .emo .key small { color: #64809a; font-weight: 400; margin-left: 6px; }
+  select, input[type=text] {
+    background: #0e151d; color: #dfe9f5; border: 1px solid #2b3f52;
+    border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px;
+  }
+  select { min-width: 118px; }
+  .play {
+    flex: 0 0 auto; padding: 2px 9px; font-size: 12px; border-radius: 6px;
+    background: #1d2b3a; border: 1px solid #2f4a63; color: #bcd6f0; cursor: pointer;
+  }
+  .play:hover { background: #26405a; }
+  .foot { display: flex; gap: 10px; margin-top: 12px; }
+  button.main {
+    padding: 7px 16px; border-radius: 8px; cursor: pointer;
+    background: #2563a8; border: 1px solid #3d84c9; color: #fff;
+  }
+  button.plain {
+    padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    background: #1d2b3a; border: 1px solid #2f4a63; color: #cfe3f7;
+  }
+  .tip { color: #6d849b; font-size: 11px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>动作编排</h1>
+<div class="sub">点手势就地试播；给每个情态挑一个手势，存回去即时生效。</div>
+
+<div class="cols">
+  <div class="box left">
+    <h2>手势（点一下试播）</h2>
+    <div id="gestures"></div>
+  </div>
+
+  <div class="box right">
+    <h2>编排动作（JSON 格式）</h2>
+    <div id="perfList"></div>
+    <div style="height:10px"></div>
+    <h2>情态 → 手势</h2>
+    <div id="emos"></div>
+    <div class="foot">
+      <button class="main" id="save">保存</button>
+      <button class="plain" id="reload">撤销改动</button>
+    </div>
+    <div class="tip" id="tip"></div>
+  </div>
+</div>
+
+<div class="box" style="margin-top:14px">
+  <h2>肢体探针（拖动找角度，找到后抄进关键帧 values）</h2>
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+    <input id="probeSearch" type="text" placeholder="搜索参数名 / 中文名，例如：脸红、Arm、尾巴" autocomplete="off"
+           style="flex:1;background:#0e151d;color:#dfe9f5;border:1px solid #2b3f52;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px">
+    <button class="plain" id="probeExpand">全展开</button>
+    <button class="plain" id="probeCollapse">全折叠</button>
+    <button class="plain" id="probeReset">全部归零</button>
+  </div>
+  <div id="probeRoot" style="display:flex;flex-direction:column;gap:12px"></div>
+  <div class="tip" id="probeTip">数值会实时写进模型。量程在 web/probe.json 里改。</div>
+</div>
+<script src="/web/i18n.js"></script>
+<script>function __showErr(msg) {
+  const tip = document.getElementById('tip');
+  if (tip) { tip.style.color = '#ff8a8a'; tip.textContent = '⚠ ' + msg; }
+  console.error(msg);
+}
+window.addEventListener('error', e => __showErr((e.message || '') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+window.addEventListener('unhandledrejection', e => __showErr('Promise: ' + (e.reason && (e.reason.message || e.reason))));
+let data = { map: {}, presets: {} , fallback: {} }
+let presets = {}
+
+function __tipOk(msg) {
+  const tip = document.getElementById('tip');
+  if (tip) { tip.style.color = '#7fd0a8'; tip.textContent = msg; }
+}
+function el(tag, cls, txt) {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  if (txt != null) e.textContent = txt
+  return e
+}
+
+function renderGestures() {
+  const box = document.getElementById('gestures')
+  box.innerHTML = ''
+  const names = Object.keys(data.presets || {})
+  if (!names.length) { box.appendChild(el('div', 'tip', '没有手势')); return }
+  for (const key of names) {
+    const row = el('div', 'gesture')
+    const left = el('div')
+    left.appendChild(el('div', 'name', data.presets[key]))
+    left.appendChild(el('div', 'code', key))
+    const btn = el('button', 'play', '▶')
+    btn.onclick = (e) => { e.stopPropagation(); preview({ preset: key }) }
+    row.appendChild(left)
+    row.appendChild(btn)
+    row.onclick = () => preview({ preset: key })
+    box.appendChild(row)
+  }
+}
+
+function renderEmos() {
+  const box = document.getElementById('emos')
+  box.innerHTML = ''
+  const keys = Object.keys(data.map || {})
+  if (!keys.length) { box.appendChild(el('div', 'tip', '还没有情态')); return }
+  for (const k of keys) {
+    const item = data.map[k] || {}
+    const wrap = el('div', 'emo')
+
+    const top = el('div', 'top')
+    const keyEl = el('div', 'key', k)
+    const note = el('small', null, item.note || '')
+    keyEl.appendChild(note)
+    keyEl.onclick = () => preview(item)
+    top.appendChild(keyEl)
+
+    const playBtn = el('button', 'play', '▶ 试')
+    playBtn.onclick = () => preview(item)
+    top.appendChild(playBtn)
+    wrap.appendChild(top)
+
+    const line = el('div', 'top')
+    const sel = el('select')
+    for (const g of Object.keys(data.presets || {})) {
+      const o = el('option', null, data.presets[g])
+      o.value = g
+      if (item.preset === g) o.selected = true
+      sel.appendChild(o)
+    }
+    if (!item.preset) {
+      const o = el('option', null, '（不选手势）')
+      o.value = ''
+      o.selected = true
+      sel.insertBefore(o, sel.firstChild)
+    }
+    sel.onchange = () => { data.map[k].preset = sel.value || null; preview(data.map[k]) }
+    line.appendChild(el('span', null, '手势'))
+    line.appendChild(sel)
+
+    const ex = el('input', null, '')
+    ex.type = 'text'
+    ex.value = item.expression || ''
+    ex.placeholder = '表情名（可空）'
+    ex.style.width = '110px'
+    ex.onchange = () => { data.map[k].expression = ex.value.trim() || null }
+    line.appendChild(el('span', null, '表情'))
+    line.appendChild(ex)
+    wrap.appendChild(line)
+
+    box.appendChild(wrap)
+  }
+}
+
+let kfCurrent = null
+
+function kfLoad(pf) {
+  kfCurrent = pf
+  document.getElementById('kfFile').textContent = pf.file || (pf.title + '.json')
+  const copy = JSON.parse(JSON.stringify(pf))
+  delete copy.file
+  document.getElementById('kfEditor').value = JSON.stringify(copy, null, 2)
+  document.getElementById('kfTip').style.color = '#7fd0a8'
+  document.getElementById('kfTip').textContent = '已载入：' + (pf.title || pf.file)
+}
+
+function kfRead() {
+  try {
+    const obj = JSON.parse(document.getElementById('kfEditor').value)
+    if (!Array.isArray(obj.frames)) throw new Error('frames 必须是数组')
+    return obj
+  } catch (e) {
+    document.getElementById('kfTip').style.color = '#ff8a8a'
+    document.getElementById('kfTip').textContent = '⚠ JSON 有问题：' + e.message
+    return null
+  }
+}
+
+async function renderPerfs() {
+  const box = document.getElementById('perfList')
+  if (!box || !window.whale.getPerformances) return
+  let list = []
+  try { list = await window.whale.getPerformances() } catch (e) { return }
+  box.innerHTML = ''
+  if (!list.length) { box.appendChild(el('div', 'tip', 'web/performances/ 里还没有动作文件')); return }
+  for (const pf of list) {
+    const row = el('div', 'gesture')
+    const left = el('div')
+    left.appendChild(el('div', 'name', pf.title || pf.file))
+    left.appendChild(el('div', 'code', pf.file))
+    const btn = el('button', 'play', '▶')
+    btn.onclick = () => { window.whale.previewAction({ trajectory: pf.trajectory || (pf.frames ? pf : null), gestures: pf.gestures || null, expression: pf.expression || null }); __tipOk('播放：' + (pf.title || pf.file) + (pf.gestures ? '（手势）' : '')) }
+    row.appendChild(left); row.appendChild(btn)
+    row.onclick = () => kfLoad(pf)
+    box.appendChild(row)
+  }
+}
+
+function preview(item) {
+  if (!item) return
+  window.whale.previewAction({ preset: item.preset || null, expression: item.expression || null, motion: item.motion || null })
+  document.getElementById('tip').textContent = '试播：' + (item.preset || (item.motion ? item.motion.group : '—'))
+}
+
+async function boot() {
+  if (!window.whale) { __showErr('preload 没接上：window.whale 不存在'); return }
+  if (!window.whale.getActions) { __showErr('preload 里没有 getActions'); return }
+  let r
+  try { r = await window.whale.getActions() } catch (e) { __showErr('getActions 失败: ' + (e.message || e)); return }
+  if (!r || !r.actions) { __showErr('getActions 返回空'); return }
+  data = r.actions
+  presets = r.presets
+  if (!data.presets || !Object.keys(data.presets).length) data.presets = r.presets || {}
+  __tipOk('已载入 ' + Object.keys(data.presets || {}).length + ' 个手势 / ' + Object.keys(data.map || {}).length + ' 个情态')
+  document.getElementById('save').onclick = async () => {
+    await window.whale.saveActions(data)
+    document.getElementById('tip').textContent = '已保存，即时生效'
+  }
+  document.getElementById('reload').onclick = async () => {
+    const again = await window.whale.getActions()
+    data = again.actions
+    renderGestures(); renderEmos()
+    document.getElementById('tip').textContent = '已撤销到上次保存的状态'
+  }
+  renderGestures()
+  renderEmos()
+  renderPerfs()
+  let probeCfg = null
+  const probeVals = {}
+
+  const probeCollapsed = {}   // 每组折叠状态
+
+  function probeMatch(it, kw) {
+    if (!kw) return true
+    const k = kw.toLowerCase()
+    return String(it.id).toLowerCase().includes(k) || String(it.label || '').toLowerCase().includes(k)
+  }
+
+  function buildProbe() {
+    if (!probeCfg || !probeCfg.groups) return
+    const root = document.getElementById('probeRoot')
+    if (!root) return
+    const kw = (document.getElementById('probeSearch')?.value || '').trim()
+    root.innerHTML = ''
+    let shown = 0
+    for (const g of probeCfg.groups) {
+      const items = (g.items || []).filter(it => probeMatch(it, kw))
+      if (!items.length) continue
+      const collapsed = !kw && probeCollapsed[g.title] === true
+
+      const box = document.createElement('div')
+      box.style.cssText = 'border:1px solid #22303f;border-radius:9px;background:#111820;padding:8px 10px'
+
+      const h = document.createElement('div')
+      h.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none'
+      const arrow = document.createElement('span')
+      arrow.textContent = collapsed ? '▸' : '▾'
+      arrow.style.cssText = 'color:#7fb3e8;font-size:11px;width:12px'
+      const ttl = document.createElement('span')
+      ttl.textContent = g.title
+      ttl.style.cssText = 'color:#7fb3e8;font-size:12px;font-weight:600'
+      const cnt = document.createElement('span')
+      cnt.textContent = '(' + items.length + ')'
+      cnt.style.cssText = 'color:#5f7c96;font-size:11px'
+      h.appendChild(arrow); h.appendChild(ttl); h.appendChild(cnt)
+      h.onclick = () => { probeCollapsed[g.title] = !probeCollapsed[g.title]; buildProbe() }
+      box.appendChild(h)
+
+      if (!collapsed) {
+        const wrap = document.createElement('div')
+        wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:14px;margin-top:8px'
+        for (const it of items) {
+          shown++
+          const cell = document.createElement('div')
+          cell.style.cssText = 'flex:1 1 210px;min-width:170px'
+          const lab = document.createElement('div')
+          lab.style.cssText = 'color:#a9bbcd;font-size:12px;margin-bottom:2px;display:flex;justify-content:space-between;gap:6px'
+          const nm = document.createElement('span')
+          nm.textContent = (it.label || it.id) + '  '
+          nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+          const code = document.createElement('span')
+          code.textContent = it.id
+          code.style.cssText = 'color:#4f6b85;font-size:10px;font-family:Consolas,monospace'
+          const val = document.createElement('span')
+          val.id = 'v_' + it.id
+          val.style.cssText = 'color:#8fd0ff;font-variant-numeric:tabular-nums'
+          val.textContent = (probeVals[it.id] || 0).toFixed(2)
+          nm.appendChild(code)
+          lab.appendChild(nm)
+          lab.appendChild(val)
+
+          const inp = document.createElement('input')
+          inp.type = 'range'
+          inp.id = 'p_' + it.id
+          const lo = (typeof it.min === 'number') ? it.min : -(it.limit || 1)
+          const hi = (typeof it.max === 'number') ? it.max : (it.limit || 1)
+          inp.min = String(lo)
+          inp.max = String(hi)
+          inp.step = String(it.step || (hi - lo > 4 ? 0.5 : 0.01))
+          inp.value = String(probeVals[it.id] || 0)
+          inp.style.width = '100%'
+          inp.addEventListener('input', () => {
+            probeVals[it.id] = Number(inp.value)
+            const el = document.getElementById('v_' + it.id)
+            if (el) el.textContent = Number(inp.value).toFixed(2)
+            pushProbe()
+          })
+          cell.appendChild(lab)
+          cell.appendChild(inp)
+          wrap.appendChild(cell)
+        }
+        box.appendChild(wrap)
+      }
+      root.appendChild(box)
+    }
+    const tip = document.getElementById('probeTip')
+    if (tip) tip.textContent = kw ? ('匹配 ' + shown + ' 个参数（清空搜索框恢复分组视图）') : ('共 ' + shown + ' 个参数。点组名折叠/展开。')
+  }
+
+  function bindProbeUI() {
+    const s = document.getElementById('probeSearch')
+    if (s && !s.__b) { s.__b = 1; s.addEventListener('input', () => buildProbe()) }
+    const ex = document.getElementById('probeExpand')
+    if (ex && !ex.__b) { ex.__b = 1; ex.onclick = () => { for (const k of Object.keys(probeCollapsed)) delete probeCollapsed[k]; buildProbe() } }
+    const co = document.getElementById('probeCollapse')
+    if (co && !co.__b) { co.__b = 1; co.onclick = () => { for (const g of (probeCfg?.groups || [])) probeCollapsed[g.title] = true; buildProbe() } }
+    const rz = document.getElementById('probeReset')
+    if (rz && !rz.__b) {
+      rz.__b = 1
+      rz.onclick = () => {
+        for (const k of Object.keys(probeVals)) probeVals[k] = 0
+        window.whale.probeParam({ __reset: true })
+        for (const el of document.querySelectorAll('#probeRoot input[type=range]')) el.value = '0'
+        for (const el of document.querySelectorAll('#probeRoot span[id^="v_"]')) el.textContent = '0.00'
+      }
+    }
+  }
+  let lastSent = 0
+  let probeTimer2 = null
+  function pushProbe() {
+    const now = performance.now()
+    const run = () => {
+      lastSent = performance.now()
+      const out = {}
+      for (const k of Object.keys(probeVals)) {
+        const v = probeVals[k]
+        if (Math.abs(v) > 0.0001) out[k] = v
+      }
+      window.whale.probeParam(out)
+    }
+    if (now - lastSent >= 40) run()
+    else { clearTimeout(probeTimer2); probeTimer2 = setTimeout(run, 40) }
+  }
+
+  async function loadProbe() {
+    try {
+      const r = await fetch('/web/probe.json?t=' + Date.now())
+      probeCfg = await r.json()
+      bindProbeUI()
+      buildProbe()
+    } catch (e) {
+      document.getElementById('probeTip').textContent = '⚠ probe.json 读取失败：' + e.message
+    }
+  }
+  loadProbe()
+  renderPerfs()
+  document.getElementById('kfNew').onclick = () => {
+    kfCurrent = null
+    document.getElementById('kfFile').textContent = '新动作'
+    document.getElementById('kfEditor').value = JSON.stringify({
+      title: '新动作', group: 'gesture', caption: '', duration: 2,
+      frames: [ { time: 0, values: {} }, { time: 0.6, values: { ParamAngleZ: 8, ParamMouthForm: 0.6 } }, { time: 1.4, values: {} } ]
+    }, null, 2)
+  }
+}
+
+boot()
+</script>
+</body>
+</html>

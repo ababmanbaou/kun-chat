@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 聊天历史</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; color: #e6f0fa;
+    font: 15px/1.65 "Microsoft YaHei", system-ui, sans-serif; overflow: hidden; }
+  /* 整个窗口是一张半透明卡片；背景图在卡片里以固定透明度叠在底色上 */
+  #shell { position: absolute; inset: 0; display: flex; flex-direction: column;
+    border-radius: 16px; overflow: hidden;
+    background: var(--panel, rgba(20, 30, 42, .55));
+    border: 1px solid rgba(120, 170, 220, .45);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(8px); }
+  #bg { position: absolute; inset: 0; background-size: cover; background-position: center;
+    pointer-events: none; opacity: var(--bg-alpha, .4); }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 120% at 50% 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,.28) 100%); }
+  header { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-bottom: 1px solid rgba(120, 170, 220, .25);
+    -webkit-app-region: drag; cursor: default; }
+  header .title { font-size: 14px; font-weight: 600; color: var(--txt, #e6f0fa); opacity: .9;
+    letter-spacing: 1px; }
+  header #count { font-size: 11px; color: var(--txt, #e6f0fa); opacity: .55; margin-left: 4px; }
+  header .spacer { flex: 1; }
+  header button { -webkit-app-region: no-drag; background: rgba(36, 53, 70, .55);
+    color: var(--txt, #e6f0fa); border: 1px solid rgba(120, 170, 220, .35);
+    border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; line-height: 1.4; }
+  header button:hover { background: rgba(60, 100, 140, .7); }
+  header button.round { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 14px; }
+  header button.danger { border-color: rgba(200, 110, 130, .6); color: #ffc5d0; }
+  #list { position: relative; z-index: 2; flex: 1; overflow-y: auto; padding: 14px 18px 22px; }
+  #list::-webkit-scrollbar { width: 8px; }
+  #list::-webkit-scrollbar-thumb { background: rgba(120, 170, 220, .3); border-radius: 4px; }
+  .msg { max-width: 82%; margin: 10px 0; padding: 9px 13px; border-radius: 14px;
+    white-space: pre-wrap; word-break: break-word; font-size: var(--fs, 15px); line-height: 1.65;
+    color: var(--txt, #e6f0fa); }
+  .msg.user { margin-left: auto; background: rgba(31, 74, 114, .62); border: 1px solid rgba(47, 110, 168, .6); }
+  .msg.assistant { margin-right: auto; background: rgba(27, 37, 49, .55); border: 1px solid rgba(40, 57, 74, .55); }
+  .msg .meta { display: block; font-size: 10px; opacity: .5; margin-bottom: 2px; color: var(--txt, #e6f0fa); }
+  .msg.user .meta { text-align: right; }
+  #empty { text-align: center; opacity: .5; padding: 70px 20px; font-size: 13px; }
+  footer { position: relative; z-index: 2; padding: 6px 14px; font-size: 11px;
+    color: var(--txt, #e6f0fa); opacity: .45; border-top: 1px solid rgba(120,170,220,.15); }
+  #settings { position: absolute; z-index: 5; top: 52px; right: 12px; width: 288px;
+    background: rgba(18, 26, 36, .96); border: 1px solid rgba(120, 170, 220, .45);
+    border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0,0,0,.5);
+    display: none; font-size: 12px; }
+  #settings.on { display: block; }
+  #settings .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  #settings .row label { width: 78px; color: #a9c0d4; flex: 0 0 auto; }
+  #settings input[type=range] { flex: 1; }
+  #settings input[type=color] { width: 42px; height: 26px; border: none; background: none; padding: 0; }
+  #settings .val { min-width: 38px; text-align: right; color: #8fd0ff; font-variant-numeric: tabular-nums; }
+  #settings .btns { display: flex; gap: 8px; margin-top: 10px; }
+  #settings button { flex: 1; background: #243546; color: #c9d8e6; border: 1px solid #35506d;
+    border-radius: 7px; padding: 5px 8px; font-size: 12px; cursor: pointer; }
+  #settings button:hover { background: #2f455c; color: #fff; }
+  #resizer { position: absolute; right: 3px; bottom: 3px; width: 18px; height: 18px;
+    z-index: 6; cursor: nwse-resize; -webkit-app-region: no-drag;
+    background: linear-gradient(135deg, transparent 0 46%, rgba(160,200,240,.55) 46% 54%, transparent 54% 62%, rgba(160,200,240,.55) 62% 70%, transparent 70%); }
+</style>
+</head>
+<body>
+<div id="shell">
+  <div id="bg"></div>
+  <div id="vignette"></div>
+  <header>
+    <span class="title">聊天历史</span>
+    <span id="count"></span>
+    <span class="spacer"></span>
+    <button id="refresh" title="刷新">↻</button>
+    <button id="gear" title="样式设置">⚙</button>
+    <button id="clear" class="danger" title="清空历史">清空</button>
+    <button id="close" class="round" title="关闭">×</button>
+  </header>
+  <div id="list"><div id="empty">还没有记录</div></div>
+  <footer>只存在本机 .data/chat-history.json</footer>
+  <div id="settings">
+    <div class="row"><label>字体大小</label><input type="range" id="fontSize" min="10" max="40" step="1"><span class="val" id="fontSizeVal">15</span></div>
+    <div class="row"><label>字体颜色</label><input type="color" id="textColor"><span class="val" id="textColorVal"></span></div>
+    <div class="row"><label>面板透明度</label><input type="range" id="panelAlpha" min="0" max="1" step="0.05"><span class="val" id="panelAlphaVal"></span></div>
+    <div class="row"><label>背景图透明度</label><input type="range" id="bgImageAlpha" min="0" max="1" step="0.05"><span class="val" id="bgImageAlphaVal"></span></div>
+    <div class="btns">
+      <button id="pickBg">换背景图</button>
+      <button id="clearBg">去掉背景图</button>
+    </div>
+    <input type="file" id="bgFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none">
+  </div>
+  <div id="resizer" title="拖动调整窗口大小"></div>
+</div>
+<script src="/web/i18n.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+let token = ''
+let style = { fontSize: 15, textColor: '#e6f0fa', panelAlpha: 0.55, bgImageAlpha: 0.4, bgMime: '', bgVer: 0 }
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {})
+  headers['Authorization'] = 'Bearer ' + token
+  return await fetch(path, Object.assign({}, opts, { headers }))
+}
+
+function hexToRgba(hex, a) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex || '')
+  if (!m) return `rgba(20,30,42,${a})`
+  const n = parseInt(m[1], 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
+}
+
+function applyStyle(s) {
+  style = Object.assign({}, style, s || {})
+  const root = document.documentElement.style
+  root.setProperty('--fs', (style.fontSize || 15) + 'px')
+  root.setProperty('--txt', style.textColor || '#e6f0fa')
+  // 面板半透明：以字号颜色做基底，叠透明度；用户可调 0~1
+  root.setProperty('--panel', hexToRgba(style.textColor, style.panelAlpha == null ? 0.12 : style.panelAlpha * 0.35 + 0.08))
+  root.setProperty('--bg-alpha', style.bgImageAlpha == null ? 0.4 : style.bgImageAlpha)
+  $('#fontSize').value = style.fontSize || 15
+  $('#fontSizeVal').textContent = style.fontSize || 15
+  $('#textColor').value = style.textColor || '#e6f0fa'
+  $('#textColorVal').textContent = style.textColor || '#e6f0fa'
+  $('#panelAlpha').value = style.panelAlpha == null ? 0.55 : style.panelAlpha
+  $('#panelAlphaVal').textContent = Math.round((style.panelAlpha == null ? 0.55 : style.panelAlpha) * 100) + '%'
+  $('#bgImageAlpha').value = style.bgImageAlpha == null ? 0.4 : style.bgImageAlpha
+  $('#bgImageAlphaVal').textContent = Math.round((style.bgImageAlpha == null ? 0.4 : style.bgImageAlpha) * 100) + '%'
+  const bg = $('#bg')
+  if (style.bgMime) {
+    bg.style.backgroundImage = `url(/api/chat-bg?t=${style.bgVer || Date.now()}&token=${encodeURIComponent(token)})`
+  } else {
+    bg.style.backgroundImage = 'none'
+  }
+}
+
+function fmtTime(ms) {
+  const d = new Date(ms)
+  const p = n => String(n).padStart(2, '0')
+  return d.getMonth() + 1 + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
+}
+
+function render(items) {
+  const list = $('#list')
+  list.textContent = ''
+  if (!items.length) {
+    const e = document.createElement('div')
+    e.id = 'empty'
+    e.textContent = '还没有记录'
+    list.appendChild(e)
+    return
+  }
+  for (const it of items) {
+    const div = document.createElement('div')
+    div.className = 'msg ' + (it.role === 'assistant' ? 'assistant' : 'user')
+    const meta = document.createElement('span')
+    meta.className = 'meta'
+    meta.textContent = (it.role === 'assistant' ? '鲲' : '我') + ' · ' + fmtTime(it.at || Date.now())
+    const body = document.createElement('span')
+    body.setAttribute('data-noi18n', '')
+    body.textContent = it.text || ''
+    div.appendChild(meta)
+    div.appendChild(body)
+    list.appendChild(div)
+  }
+  list.scrollTop = list.scrollHeight
+}
+
+async function load() {
+  try {
+    const r = await api('/api/history')
+    if (!r.ok) throw new Error('HTTP ' + r.status)
+    const j = await r.json()
+    const items = j.items || []
+    render(items)
+    $('#count').textContent = items.length + ' 条'
+  } catch (e) {
+    $('#count').textContent = '读取失败：' + e.message
+  }
+}
+
+async function saveStyle(patch) {
+  const next = Object.assign({}, style, patch)
+  applyStyle(next)
+  try {
+    await api('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatStyle: patch }),
+    })
+  } catch { }
+}
+
+async function boot() {
+  try { token = ((await (await fetch('/api/token')).json()).token) || '' } catch { }
+  try {
+    const cfg = await (await api('/api/config')).json()
+    applyStyle(cfg.chatStyle || {})
+  } catch { applyStyle({}) }
+  await load()
+  // 新消息实时刷新、样式变化实时同步（SSE 走 ?token=）
+  try {
+    const es = new EventSource('/api/stream?token=' + encodeURIComponent(token))
+    es.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data)
+        if (msg.kind === 'history' || msg.kind === 'history-clear') load()
+        if (msg.kind === 'style' && msg.chatStyle) applyStyle(msg.chatStyle)
+      } catch { }
+    }
+  } catch { }
+}
+
+$('#refresh').onclick = load
+$('#clear').onclick = async () => {
+  if (!confirm('清空全部聊天历史？')) return
+  await api('/api/history', { method: 'DELETE' })
+  await load()
+}
+$('#close').onclick = () => { if (window.whale && window.whale.closeSelf) window.whale.closeSelf(); else window.close() }
+$('#gear').onclick = (e) => { e.stopPropagation(); $('#settings').classList.toggle('on') }
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#settings') && !e.target.closest('#gear')) $('#settings').classList.remove('on')
+})
+
+// 样式控件：即时预览 + 落盘（服务端会推送 style 给气泡）
+$('#fontSize').oninput = (e) => { $('#fontSizeVal').textContent = e.target.value; saveStyle({ fontSize: Number(e.target.value) }) }
+$('#textColor').oninput = (e) => { $('#textColorVal').textContent = e.target.value; saveStyle({ textColor: e.target.value }) }
+$('#panelAlpha').oninput = (e) => { $('#panelAlphaVal').textContent = Math.round(e.target.value * 100) + '%'; saveStyle({ panelAlpha: Number(e.target.value) }) }
+$('#bgImageAlpha').oninput = (e) => { $('#bgImageAlphaVal').textContent = Math.round(e.target.value * 100) + '%'; saveStyle({ bgImageAlpha: Number(e.target.value) }) }
+
+$('#pickBg').onclick = () => $('#bgFile').click()
+$('#bgFile').onchange = () => {
+  const f = $('#bgFile').files && $('#bgFile').files[0]
+  if (!f) return
+  const reader = new FileReader()
+  reader.onload = async () => {
+    try {
+      const r = await api('/api/chat-bg', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mime: f.type, data: reader.result }),
+      })
+      if (!r.ok) { const j = await r.json().catch(() => ({})); alert(j.error || ('上传失败 ' + r.status)); return }
+      const cfg = await (await api('/api/config')).json()
+      applyStyle(cfg.chatStyle || {})
+    } catch (e) { alert('背景图设置失败：' + e.message) }
+  }
+  reader.readAsDataURL(f)
+  $('#bgFile').value = ''
+}
+$('#clearBg').onclick = async () => {
+  try { await api('/api/chat-bg', { method: 'DELETE' }) } catch { }
+  applyStyle({ bgMime: '' })
+}
+
+// 右下角拖拽改窗口大小（透明无边框窗）：走主进程 setBounds，window.resizeTo 在无边框窗上不稳
+$('#resizer').addEventListener('pointerdown', (e) => {
+  e.preventDefault()
+  const sx = e.screenX, sy = e.screenY
+  const w0 = window.outerWidth, h0 = window.outerHeight
+  const move = (ev) => {
+    const w = Math.max(480, Math.round(w0 + (ev.screenX - sx)))
+    const h = Math.max(270, Math.round(h0 + (ev.screenY - sy)))
+    if (window.whale && window.whale.resizeSelf) window.whale.resizeSelf(w, h)
+  }
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+})
+
+boot()
+</script>
+</body>
+</html>

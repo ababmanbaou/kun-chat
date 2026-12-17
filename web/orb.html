@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 悬浮条</title>
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;
+    font:13px/1.5 "Microsoft YaHei",system-ui,sans-serif;}
+  #bar{height:100%;display:flex;align-items:center;gap:8px;padding:0 10px;
+    background:rgba(20,30,42,.86);border:1px solid rgba(90,140,190,.35);border-radius:16px;
+    box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px);}
+  #ball{width:34px;height:34px;border-radius:50%;flex:0 0 auto;cursor:grab;
+    background:radial-gradient(circle at 35% 32%,#7fc0f0,#2d6fa8 70%,#1b4470);
+    box-shadow:inset 0 0 8px rgba(255,255,255,.35);position:relative;touch-action:none;}
+  #ball:active{cursor:grabbing;}
+  #ball::after{content:"";position:absolute;left:9px;top:10px;width:6px;height:6px;border-radius:50%;
+    background:rgba(255,255,255,.85);box-shadow:10px 0 0 rgba(255,255,255,.85);}
+  #txt{flex:1;background:rgba(10,18,26,.85);border:1px solid #2c4257;color:#d6e5f2;
+    border-radius:9px;padding:6px 9px;font:12px/1.5 "Microsoft YaHei",system-ui,sans-serif;outline:none;
+    min-width:50px;height:40px;resize:none;overflow-y:auto;box-sizing:border-box;display:block;}
+  #txt:focus{border-color:#4f9de0;}
+  #send{flex:0 0 auto;background:#2a6da8;border:1px solid #3d8dd0;color:#fff;border-radius:9px;
+    padding:6px 12px;font:12px inherit;cursor:pointer;}
+  #send:hover{background:#3580bd;}
+  #more{flex:0 0 auto;background:transparent;border:1px solid #2c4257;color:#9ec9ef;border-radius:8px;
+    width:24px;height:34px;cursor:pointer;font-size:14px;}
+  #more:hover{background:rgba(79,157,224,.22);}
+</style>
+</head>
+<body>
+<div id="bar">
+  <div id="ball" title="右键：聊天历史 · 拖我移动 · Alt+拖只动球"></div>
+  <textarea id="txt" placeholder="跟她说点什么…（Shift+Enter 换行）" autocomplete="off" spellcheck="false"></textarea>
+  <button id="send">发送</button>
+  <button id="more" title="更多（聊天历史 / 鼠标穿透 / 隐藏角色 / 重置位置 / 退出）">⋯</button>
+</div>
+
+<script src="/web/i18n.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+let cfg = {}
+
+async function boot() {
+  cfg = await window.whale.getConfig()
+}
+
+// 球：右键 → 聊天历史；左键拖动 → 移动窗口（和桌宠联动）；Alt+拖只动球
+$('#ball').addEventListener('contextmenu', (e) => {
+  e.preventDefault()
+  window.whale.openHistory()
+})
+
+// 自己实现拖动：不再用 CSS 的 -webkit-app-region:drag。
+// 原生拖拽在 125% 这类非整数 DPI 下会把无边框窗口每次拖动都放大一点
+//（300x64 → 306x64 → 306x68 → …），这就是“越拖越大”和“和模型错位”的来源。
+const ball = $('#ball')
+let dragging = false
+ball.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  dragging = true
+  try { ball.setPointerCapture(e.pointerId) } catch { }
+  window.whale.dragStart(e.screenX, e.screenY, e.altKey)
+})
+ball.addEventListener('pointermove', (e) => {
+  if (!dragging) return
+  if (e.buttons === 0) { endDrag(); return }   // 鼠标在窗口外松开时兜底
+  window.whale.dragMove(e.screenX, e.screenY)
+})
+function endDrag() {
+  if (!dragging) return
+  dragging = false
+  window.whale.dragEnd()
+}
+ball.addEventListener('pointerup', endDrag)
+ball.addEventListener('pointercancel', endDrag)
+ball.addEventListener('lostpointercapture', endDrag)
+window.addEventListener('blur', endDrag)
+
+// ⋯ 菜单：开独立弹出窗口。原来放在本页 #menu 里，但窗口只有 64px 高，
+// 菜单从窗口底部往上 66px 起步，被 overflow:hidden 整个裁掉了，所以按了没反应。
+$('#more').addEventListener('click', (e) => {
+  e.stopPropagation()
+  window.whale.openOrbMenu()
+})
+
+async function send() {
+  const text = $('#txt').value.trim()
+  if (!text) return
+  $('#txt').value = ''
+  $('#txt').style.height = ''
+  try {
+    const t = await (await fetch('http://127.0.0.1:' + cfg.port + '/api/token')).json()
+    await fetch('http://127.0.0.1:' + cfg.port + '/api/agent-input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t.token },
+      body: JSON.stringify({ text }),
+    })
+  } catch (e) {
+    console.error(e)
+  }
+}
+document.addEventListener('keydown', e => { if (e.key === 'Alt') window.whale.setAlt(true) })
+document.addEventListener('keyup', e => { if (e.key === 'Alt') window.whale.setAlt(false) })
+window.addEventListener('blur', () => window.whale.setAlt(false))
+$('#send').onclick = send
+// Enter 发送，Shift+Enter 换行；输入法组字时不发送
+$('#txt').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return
+  if (e.shiftKey) return
+  if (e.isComposing || e.keyCode === 229) return
+  e.preventDefault()
+  send()
+})
+// 输入内容多行时让框子自己长到 2 行（窗口固定 64 高，不能溢出），更多用滚动
+$('#txt').addEventListener('input', () => {
+  const el = $('#txt')
+  const lines = el.value.split('\n').length
+  el.style.height = Math.min(46, Math.max(40, lines * 18 + 8)) + 'px'
+})
+
+boot()
+</script>
+</body>
+</html>

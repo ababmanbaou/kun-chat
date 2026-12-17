@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲲chat · 动作制作</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#1a1a1a; color:#d6d6d6;
+    font:12px/1.4 "Microsoft YaHei", system-ui, sans-serif; user-select:none; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  /* 顶栏 */
+  #top { display:flex; align-items:center; gap:8px; padding:6px 10px; background:#242424;
+    border-bottom:1px solid #111; flex:0 0 auto; }
+  #top input[type=text], #top input[type=number] {
+    background:#111; color:#ddd; border:1px solid #3a3a3a; border-radius:4px; padding:4px 7px; font:inherit; }
+  #top input[type=text] { width:190px; }
+  #top input[type=number] { width:64px; }
+  button { background:#333; color:#ddd; border:1px solid #4a4a4a; border-radius:4px;
+    padding:5px 11px; font:inherit; cursor:pointer; }
+  button:hover { background:#3d3d3d; }
+  button.on { background:#c96a12; border-color:#e07f26; color:#fff; }
+  button.primary { background:#2b6cb0; border-color:#3a86d6; color:#fff; }
+  button.primary:hover { background:#3479c2; }
+  .sep { width:1px; height:20px; background:#3a3a3a; margin:0 4px; }
+  .lab { color:#8a8a8a; font-size:11px; }
+  /* 主体 */
+  #mid { flex:1; display:flex; min-height:0; }
+  #left { width:230px; flex:0 0 auto; background:#1f1f1f; border-right:1px solid #111;
+    display:flex; flex-direction:column; }
+  #left input { margin:6px; }
+  #left input[type=text] { background:#111; color:#ddd; border:1px solid #3a3a3a; border-radius:4px;
+    padding:4px 7px; font:inherit; }
+  #plist { flex:1; overflow-y:auto; }
+  .pitem { padding:3px 8px; cursor:pointer; display:flex; justify-content:space-between; gap:6px; }
+  .pitem:hover { background:#2a2a2a; }
+  .pitem .pn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pitem .pid { color:#5c7c99; font-family:Consolas,monospace; font-size:10px; }
+  .pgroup { padding:3px 8px; color:#c96a12; font-size:11px; margin-top:4px; background:#262626; }
+  /* 预览 */
+  #stage { flex:1; position:relative; background:#2a2a2a; min-width:0; }
+  #stage iframe { width:100%; height:100%; border:0; display:block;
+    }
+  #panlayer { position:absolute; inset:0; cursor:grab; }
+  #panlayer.grabbing { cursor:grabbing; }
+  #viewbtns { position:absolute; right:8px; top:6px; display:flex; gap:6px; z-index:3; }
+  #viewbtns button { padding:3px 8px; font-size:11px; }
+  #stageTag { position:absolute; left:8px; top:6px; color:#666; font-size:11px; pointer-events:none; }
+  /* 右栏 */
+  #right { width:270px; flex:0 0 auto; background:#1f1f1f; border-left:1px solid #111; display:flex; flex-direction:column; overflow:hidden; }
+  #right #addp { width:calc(100% - 16px); margin:6px 8px; background:#111; color:#ddd; border:1px solid #3a3a3a; border-radius:4px; padding:4px 7px; font:inherit; }
+  #vals { flex:1 1 auto; overflow-y:auto; min-height:0; padding-bottom:8px; }
+  #right h4 { margin:0; padding:6px 8px; background:#262626; color:#c96a12; font-size:11px; font-weight:600; }
+  .kv { display:flex; align-items:center; gap:5px; padding:1px 8px 4px; flex-wrap:wrap; }
+  .kv .rng { flex:1 1 100%; display:flex; align-items:center; gap:6px; }
+  .kv input[type=range] { flex:1; height:24px; accent-color:#c96a12; pointer-events:auto; z-index:2; touch-action:none; }
+  .kv span { flex:1 1 100%; color:#9bb; font-family:Consolas,monospace; font-size:10px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .kv input { width:64px; background:#111; color:#8fd0ff; border:1px solid #3a3a3a;
+    border-radius:3px; padding:2px 5px; font:inherit; font-size:11px; text-align:right; }
+  /* 时间轴 */
+  #tlwrap { flex:0 0 auto; height:250px; background:#1c1c1c; border-top:1px solid #111;
+    display:flex; flex-direction:column; }
+  #tlhead { display:flex; gap:8px; padding:4px 8px; color:#777; font-size:11px; align-items:center; }
+  #tl { flex:1; position:relative; overflow:hidden; }
+  #tlcanvas { display:block; cursor:crosshair; }
+  #hint { padding:3px 10px; color:#666; font-size:11px; border-top:1px solid #111; }
+</style>
+</head>
+<body>
+<div id="importBox" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;align-items:center;justify-content:center">
+  <div style="background:#1f1f1f;border:1px solid #333;border-radius:8px;width:420px;max-height:70vh;display:flex;flex-direction:column">
+    <div style="padding:10px 12px;border-bottom:1px solid #333;color:#c96a12;font-weight:600">从动作库导入</div>
+    <div id="importList" style="overflow-y:auto;flex:1;padding:6px"></div>
+    <div style="padding:8px 12px;border-top:1px solid #333">
+      <div style="color:#7fa6c8;font-size:11px;margin-bottom:5px">或从 JSON 导入（粘贴内容，或选文件）</div>
+      <textarea id="importJson" spellcheck="false" placeholder='{"frames":[{"time":0,"values":{...}}], "duration":5.2}'
+        style="width:100%;height:110px;background:#111;color:#dfe9f5;border:1px solid #3a3a3a;border-radius:5px;padding:6px;font:11px/1.5 Consolas,monospace;resize:vertical"></textarea>
+      <div style="display:flex;gap:6px;margin-top:6px;align-items:center">
+        <button id="importFile">选 JSON 文件…</button>
+        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none">
+        <button id="importJsonGo" class="primary" style="margin-left:auto">导入这段 JSON</button>
+      </div>
+      <div id="importMsg" style="font-size:11px;color:#f88;margin-top:5px"></div>
+    </div>
+    <div style="padding:8px 12px;border-top:1px solid #333;text-align:right">
+      <button id="importCancel">取消</button>
+    </div>
+  </div>
+</div>
+<div id="app">
+  <div id="top">
+    <span class="lab">动作</span>
+    <input id="name" type="text" value="新动作">
+    <span class="lab">FPS</span>
+    <input id="fps" type="number" value="24" min="1" max="60">
+    <span class="lab">长度(帧)</span>
+    <input id="len" type="number" value="72" min="2" max="600">
+    <div class="sep"></div>
+    <button id="play">▶ 播放</button>
+    <button id="stopb">■ 停止</button>
+    <button id="loop" class="on">循环</button>
+    <div class="sep"></div>
+    <button id="import">导入</button>
+    <button id="save" class="primary">保存到动作库</button>
+    <button id="clear">清空关键帧</button>
+    <button id="cpCopy" title="复制选中的关键帧（Ctrl+C）">复制</button>
+    <button id="cpPaste" title="粘到当前帧（Ctrl+V）">粘贴</button>
+    <div class="sep"></div>
+    <span class="lab" id="verTag" style="color:#3f6f9e" title="看到 v2 才是新代码">v4·复制粘贴</span>
+    <span class="lab" id="frameInfo">帧 0 / 72</span>
+    <span class="lab" id="draftTag" style="color:#6f8fae"></span>
+    <button id="clearDraft" title="丢弃草稿，从空白开始">清草稿</button>
+  </div>
+
+  <div id="mid">
+    <div id="left">
+      <input id="search" type="text" placeholder="搜参数 / 中文名">
+      <div style="display:flex;gap:6px;margin:0 6px 6px">
+        <button id="selAll" style="flex:1;padding:3px 0;font-size:11px">全选当前组</button>
+        <button id="selNone" style="flex:1;padding:3px 0;font-size:11px">清空通道</button>
+      </div>
+      <div id="plist"></div>
+    </div>
+    <div id="stage">
+      <iframe id="pv" src="/pet"></iframe>
+      <div id="panlayer"></div>
+      <div id="viewbtns">
+        <button id="zoomIn">＋</button>
+        <button id="zoomOut">－</button>
+        <button id="viewReset">重置视图</button>
+      </div>
+      <span id="stageTag">预览</span>
+    </div>
+    <div id="right">
+      <h4>当前帧数值（改数字=打关键帧）</h4>
+      <input id="addp" type="text" list="plistAll" placeholder="输入参数名或中文名，回车添加">
+      <datalist id="plistAll"></datalist>
+      <div id="vals"></div>
+    </div>
+  </div>
+
+  <div id="tlwrap">
+    <div id="tlhead">
+      <span>时间轴</span>
+      <span class="lab">双击行内空白 = 加关键帧　右键关键帧 = 删除　拖菱形 = 移动　拖尺子/播放头 = 定位</span>
+    </div>
+    <div id="tl"><canvas id="tlcanvas"></canvas></div>
+    <div id="hint">空格 播放　←/→ 逐帧　I 插键　A 全选　X/Del 删选中　拖空白框选　Shift+点 加选　Ctrl+Z 撤销　Ctrl+滚轮 缩放</div>
+  </div>
+</div>
+<script src="/web/i18n.js"></script>
+<script>
+'use strict';
+const FPS_DEF = 24;
+
+const S = {
+  name: '新动作',
+  fps: 24,
+  len: 72,
+  frame: 0,
+  channels: [],            // [{id,label}]
+  keys: {},                // { id: [{f, v}] }
+  sel: null,               // 选中通道 id
+  playing: false,
+  playTimer: null,
+  zoom: 9,                 // 每帧像素
+  scroll: 0,               // 水平滚动
+  scrollY: 0,              // 纵向滚动（通道行）
+};
+
+window.S = S;   // 调试用
+const $ = (s) => document.querySelector(s);
+// /api/reload-dict 要令牌
+async function makeToken() {
+  try { return (await (await fetch('/api/token')).json()).token || ''; } catch { return ''; }
+}
+const pv = () => document.getElementById('pv').contentWindow;
+
+// ---------- 参数表 ----------
+let probeCfg = null;
+const LABELS = {};   // 参数 id -> 中文义名（probe_all 全量 509 条打底，probe 精修覆盖）
+function soakLabels(j) {
+  for (const g of (j.groups || [])) for (const it of (g.items || [])) {
+    if (it && it.id && it.label) LABELS[String(it.id)] = String(it.label);
+  }
+}
+async function loadParams() {
+  try { soakLabels(await (await fetch('/web/probe_all.json')).json()); } catch (e) { }
+  try { probeCfg = await (await fetch('/web/probe.json')).json(); soakLabels(probeCfg); }
+  catch (e) { probeCfg = { groups: [] }; }
+  renderParams();
+  // 通道名是画在 canvas 上的：标签表到齐之后必须重画一次，否则还停在旧帧
+  try { draw(); renderVals(); } catch (e) { }
+}
+function renderParams() {
+  const kw = ($('#search').value || '').trim().toLowerCase();
+  const box = $('#plist');
+  box.innerHTML = '';
+  for (const g of (probeCfg.groups || [])) {
+    const items = (g.items || []).filter(it =>
+      !kw || String(it.id).toLowerCase().includes(kw) || String(it.label || '').toLowerCase().includes(kw));
+    if (!items.length) continue;
+    const h = document.createElement('div');
+    h.className = 'pgroup';
+    h.textContent = g.title;
+    box.appendChild(h);
+    for (const it of items) {
+      const d = document.createElement('div');
+      d.className = 'pitem';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = S.channels.some(x => x.id === it.id);
+      cb.style.cssText = 'margin:0 2px 0 0; accent-color:#c96a12;';
+      cb.onclick = (e) => e.stopPropagation();
+      cb.onchange = () => {
+        if (cb.checked) addChannel(it);
+        else { S.channels = S.channels.filter(x => x.id !== it.id); delete S.keys[it.id]; }
+        draw(); renderVals();
+      };
+      const n = document.createElement('span');
+      n.className = 'pn';
+      n.textContent = it.label || it.id;
+      const c = document.createElement('span');
+      c.className = 'pid';
+      c.textContent = it.id;
+      d.appendChild(cb); d.appendChild(n); d.appendChild(c);
+      d.title = '勾选加入通道；点名字只高亮';
+      d.onclick = () => { S.sel = it.id; draw(); };
+      box.appendChild(d);
+    }
+  }
+}
+
+function addChannel(it) {
+  if (S.channels.some(c => c.id === it.id)) { S.sel = it.id; draw(); return; }
+  S.channels.push({ id: it.id, label: it.label || it.id, min: it.min, max: it.max, on: true });
+  if (S.keys[it.id] === undefined) S.keys[it.id] = [];
+  S.sel = it.id;
+  draw(); saveDraft();
+}
+
+// ---------- 草稿（自动保存，没点保存也不丢）----------
+const DRAFT_KEY = 'whale-anim-draft-v1';
+let draftTimer = null;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        name: S.name, fps: S.fps, len: S.len, frame: S.frame,
+        channels: S.channels, keys: S.keys, sel: S.sel,
+        at: Date.now(),
+      }));
+      const el = document.getElementById('draftTag');
+      if (el) el.textContent = '草稿已存 ' + new Date().toLocaleTimeString();
+    } catch (e) { }
+  }, 350);
+}
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.channels)) return false;
+    S.name = d.name || '未命名';
+    S.fps = d.fps || 24;
+    S.len = d.len || 72;
+    S.frame = Math.min(d.frame || 0, S.len);
+    S.channels = d.channels;
+    S.keys = d.keys || {};
+    S.sel = d.sel || (S.channels[0] && S.channels[0].id) || null;
+    $('#name').value = S.name;
+    $('#fps').value = S.fps;
+    $('#len').value = S.len;
+    const el = document.getElementById('draftTag');
+    if (el) el.textContent = '已恢复草稿（' + new Date(d.at).toLocaleString() + '）';
+    return true;
+  } catch (e) { return false; }
+}
+function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) { }
+  const el = document.getElementById('draftTag');
+  if (el) el.textContent = '';
+}
+// ---------- 撤销 / 重做 ----------
+const HIST = { undo: [], redo: [] };
+function snapState() {
+  return JSON.stringify({ keys: S.keys, channels: S.channels.map(c => ({ id: c.id, label: c.label, min: c.min, max: c.max })) });
+}
+function pushHist() {
+  HIST.undo.push(snapState());
+  if (HIST.undo.length > 120) HIST.undo.shift();
+  HIST.redo.length = 0;
+}
+function restore(json) {
+  const o = JSON.parse(json);
+  S.keys = o.keys || {};
+  S.channels = o.channels || [];
+  draw(); scrub();
+  renderParams();
+}
+function undo() {
+  if (!HIST.undo.length) return;
+  HIST.redo.push(snapState());
+  restore(HIST.undo.pop());
+}
+function redo() {
+  if (!HIST.redo.length) return;
+  HIST.undo.push(snapState());
+  restore(HIST.redo.pop());
+}
+// ---------- 求值 ----------
+function smoothstep(a, b, t) { t = Math.max(0, Math.min(1, t)); return a + (b - a) * (t * t * (3 - 2 * t)); }
+
+function evalAt(id, f) {
+  const ks = S.keys[id];
+  if (!ks || !ks.length) return null;
+  if (f <= ks[0].f) return ks[0].v;
+  if (f >= ks[ks.length - 1].f) return ks[ks.length - 1].v;
+  for (let i = 0; i < ks.length - 1; i++) {
+    const a = ks[i], b = ks[i + 1];
+    if (f >= a.f && f <= b.f) {
+      const t = (b.f - a.f) ? (f - a.f) / (b.f - a.f) : 0;
+      return smoothstep(a.v, b.v, t);
+    }
+  }
+  return ks[ks.length - 1].v;
+}
+
+function currentValues() {
+  const out = {};
+  for (const c of S.channels) {
+    if (c.on === false) continue;
+    const v = evalAt(c.id, S.frame);
+    if (v !== null && v !== undefined) out[c.id] = +v.toFixed(4);
+  }
+  return out;
+}
+
+// ---------- 预览 ----------
+function scrub() {
+  const vals = currentValues();
+  try { pv().postMessage({ type: 'whale-scrub', values: vals }, '*'); } catch (e) { }
+  syncVals();   // 只更新数值，绝不重建 DOM（重建会让正在拖的滑杆消失）
+  $('#frameInfo').textContent = '帧 ' + S.frame + ' / ' + S.len;
+}
+
+// 原地同步：不重建元素
+function syncVals() {
+  const rows = document.querySelectorAll('#vals .kv');
+  if (rows.length !== S.channels.length) { renderVals(); return; }
+  S.channels.forEach((c, i) => {
+    const row = rows[i];
+    if (!row) return;
+    const inp = row.querySelector('input[type=number]');
+    const rng = row.querySelector('input[type=range]');
+    const v = evalAt(c.id, S.frame);
+    if (inp && document.activeElement !== inp) inp.value = (v === null ? '' : +v.toFixed(3));
+    if (rng && document.activeElement !== rng) {
+      if (v === null) {
+        // 没有关键帧 → 滑杆回中位
+        const lo = (typeof c.min === 'number') ? c.min : -1;
+        const hi = (typeof c.max === 'number') ? c.max : 1;
+        rng.value = String((lo + hi) / 2);
+      } else {
+        rng.value = String(v);
+      }
+    }
+  });
+}
+
+function buildFrames() {
+  // 收集所有关键帧时间点
+  const times = new Set([0, S.len]);
+  for (const c of S.channels) for (const k of (S.keys[c.id] || [])) times.add(k.f);
+  const list = Array.from(times).sort((a, b) => a - b);
+  const frames = [];
+  for (const f of list) {
+    const values = {};
+    for (const c of S.channels) {
+      if (c.on === false) continue;
+      const v = evalAt(c.id, f);
+      if (v !== null && v !== undefined) values[c.id] = +v.toFixed(4);
+    }
+    frames.push({ time: +(f / S.fps).toFixed(3), values });
+  }
+  return frames;
+}
+
+function play() {
+  if (S.playing) return;
+  const frames = buildFrames();
+  if (!frames.length) return;
+  S.playing = true;
+  $('#play').classList.add('on');
+  try { pv().postMessage({ type: 'whale-play', duration: S.len / S.fps, frames, preDelay: 0 }, '*'); } catch (e) { }
+  const t0 = performance.now();
+  const tick = () => {
+    if (!S.playing) return;
+    const el = (performance.now() - t0) / 1000;
+    let f = Math.floor(el * S.fps);
+    if (f >= S.len) {
+      if ($('#loop').classList.contains('on')) { f = 0; play(); return; }
+      stop(); S.frame = S.len; draw(); scrub(); return;
+    }
+    S.frame = f;
+    draw(); renderVals();
+    $('#frameInfo').textContent = '帧 ' + S.frame + ' / ' + S.len;
+    S.playTimer = requestAnimationFrame(tick);
+  };
+  S.playTimer = requestAnimationFrame(tick);
+}
+
+function stop() {
+  S.playing = false;
+  $('#play').classList.remove('on');
+  cancelAnimationFrame(S.playTimer);
+  try { pv().postMessage({ type: 'whale-stop' }, '*'); } catch (e) { }
+  scrub();
+}
+
+// ---------- 右栏数值 ----------
+function renderVals() {
+  const box = $('#vals');
+  box.innerHTML = '';
+  if (!S.channels.length) {
+    box.innerHTML = '<div style="padding:8px;color:#666">左边点一个参数加进来</div>';
+    return;
+  }
+  for (const c of S.channels) {
+    const row = document.createElement('div');
+    row.className = 'kv';
+    const sp = document.createElement('span');
+    const cnRaw = (c.label && c.label !== c.id) ? c.label
+                : (LABELS[c.id] && LABELS[c.id] !== c.id ? LABELS[c.id] : '');
+    const cn = cnRaw ? cnRaw + '  ' : '';
+    // 用 textContent 写，别拼 innerHTML —— 标签/参数名都可能来自导入的 JSON
+    const cnEl = document.createElement('span');
+    cnEl.style.color = '#dfe9f5';
+    cnEl.textContent = cn;
+    const idEl = document.createElement('span');
+    idEl.style.cssText = 'color:#5c7c99;font-size:10px';
+    idEl.textContent = String(c.id);
+    sp.appendChild(cnEl);
+    sp.appendChild(idEl);
+    sp.title = c.id;
+    const lo = (typeof c.min === 'number') ? c.min : -1;
+    const hi = (typeof c.max === 'number') ? c.max : 1;
+    const v = evalAt(c.id, S.frame);
+    const cur = v === null ? (lo + hi) / 2 : v;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'rng';
+
+    const rng = document.createElement('input');
+    rng.type = 'range';
+    rng.min = String(lo);
+    rng.max = String(hi);
+    rng.step = String((hi - lo) > 4 ? 0.5 : 0.01);
+    rng.value = String(cur);
+
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.step = '0.01';
+    inp.value = +cur.toFixed(3);
+
+    const apply = (nv) => {
+      if (!isFinite(nv)) return;
+      setKey(c.id, S.frame, nv);
+      if (document.activeElement !== inp) inp.value = +nv.toFixed(3);
+      scrub(); draw();
+    };
+    rng.addEventListener('input', () => apply(Number(rng.value)));
+    inp.onchange = () => apply(Number(inp.value));
+
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.style.cssText = 'padding:0 5px;font-size:11px;line-height:16px;';
+    del.title = '移除通道';
+    del.onclick = () => {
+      S.channels = S.channels.filter(x => x.id !== c.id);
+      delete S.keys[c.id];
+      scrub(); draw();
+    };
+
+    wrap.appendChild(rng); wrap.appendChild(inp); wrap.appendChild(del);
+    row.appendChild(sp); row.appendChild(wrap);
+    box.appendChild(row);
+  }
+}
+
+function setKey(id, f, v) {
+  pushHist();
+  const ks = S.keys[id] || (S.keys[id] = []);
+  const ex = ks.find(k => k.f === f);
+  if (ex) ex.v = v;
+  else { ks.push({ f, v }); ks.sort((a, b) => a.f - b.f); }
+  saveDraft();
+}
+
+function delKey(id, f) {
+  pushHist();
+  const ks = S.keys[id];
+  if (!ks) return;
+  const i = ks.findIndex(k => k.f === f);
+  if (i >= 0) ks.splice(i, 1);
+  saveDraft();
+}
+
+// ---------- 复制 / 粘贴 ----------
+// 剪贴板存的是「相对最早那个关键帧的偏移」，粘贴时落在当前帧上，所以是相对粘贴不是绝对粘贴
+let CLIP = null;   // { items: [{ id, df, v }] }
+
+function flash(msg) {
+  const t = $('#draftTag');
+  if (!t) return;
+  t.textContent = msg;
+  clearTimeout(window.__flashT);
+  window.__flashT = setTimeout(() => { try { t.textContent = '' } catch (e) { } }, 1800);
+}
+
+// 通道不在列表里就补一个（先查 probe 表拿 min/max，查不到给 -1..1）
+function ensureChannel(id) {
+  if (S.channels.some(c => c.id === id)) return;
+  let it = null;
+  for (const g of (probeCfg.groups || [])) {
+    for (const x of (g.items || [])) if (x.id === id) { it = x; break; }
+    if (it) break;
+  }
+  const label = (it && it.label) || LABELS[id] || id;
+  const min = (it && typeof it.min === 'number') ? it.min : -1;
+  const max = (it && typeof it.max === 'number') ? it.max : 1;
+  S.channels.push({ id, label, min, max, on: true });
+}
+
+function copySel() {
+  const items = [];
+  let base = Infinity;
+  for (const c of S.channels) {
+    for (const k of (S.keys[c.id] || [])) {
+      if (!isSel(c.id, k.f)) continue;
+      if (k.f < base) base = k.f;
+      items.push({ id: c.id, f: k.f, v: k.v });
+    }
+  }
+  if (!items.length) { flash('没选中关键帧'); return; }
+  for (const it of items) it.df = it.f - base;
+  CLIP = { items: items.map(it => ({ id: it.id, df: it.df, v: it.v })) };
+  const chs = new Set(items.map(i => i.id)).size;
+  flash('已复制 ' + items.length + ' 个关键帧（' + chs + ' 条通道）');
+}
+
+function pasteAt() {
+  if (!CLIP || !CLIP.items.length) { flash('剪贴板空着'); return; }
+  pushHist();
+  S.selKeys.clear();
+  for (const id of new Set(CLIP.items.map(i => i.id))) ensureChannel(id);
+  let n = 0, skipped = 0;
+  for (const it of CLIP.items) {
+    const f = S.frame + it.df;
+    if (f < 0 || f > S.len) { skipped++; continue; }
+    const ks = S.keys[it.id] || (S.keys[it.id] = []);
+    const ex = ks.find(k => k.f === f);
+    if (ex) ex.v = it.v;
+    else { ks.push({ f, v: it.v }); ks.sort((a, b) => a.f - b.f); }
+    S.selKeys.add(keyId(it.id, f));
+    n++;
+  }
+  saveDraft(); draw(); renderVals();
+  flash('粘了 ' + n + ' 个关键帧' + (skipped ? '，' + skipped + ' 个超出长度' : ''));
+}
+
+if ($('#cpCopy')) $('#cpCopy').onclick = copySel;
+if ($('#cpPaste')) $('#cpPaste').onclick = pasteAt;
+
+// ---------- Dope Sheet（仿 Blender）----------
+const cv = document.getElementById('tlcanvas');
+const ctx = cv.getContext('2d');
+const ROWH = 20, RULER = 22, NAME_W = 150, SUMH = 18;
+
+S.selKeys = S.selKeys || new Set();   // "id|frame"
+let band = null;                       // 框选矩形
+
+const keyId = (id, f) => id + '|' + f;
+function isSel(id, f) { return S.selKeys.has(keyId(id, f)); }
+function selCount() { return S.selKeys.size; }
+
+function resizeCanvas() {
+  const box = $('#tl');
+  cv.width = box.clientWidth;
+  cv.height = box.clientHeight;
+  draw();
+}
+
+function allKeys() {
+  const out = [];
+  for (const c of S.channels) for (const k of (S.keys[c.id] || [])) out.push({ id: c.id, f: k.f });
+  return out;
+}
+
+function maxScrollY() {
+  const h = cv.height - RULER - SUMH;
+  return Math.max(0, S.channels.length * ROWH - h);
+}
+
+function frameToX(f) { return NAME_W - S.scroll + f * S.zoom; }
+function xToFrame(x) { return Math.max(0, Math.min(S.len, Math.round((x - (NAME_W - S.scroll)) / S.zoom))); }
+function rowTop(i) { return RULER + SUMH + i * ROWH - S.scrollY; }
+function rowFromY(y) {
+  if (y < RULER + SUMH) return -1;
+  const i = Math.floor((y - RULER - SUMH + S.scrollY) / ROWH);
+  return (i >= 0 && i < S.channels.length) ? i : -1;
+}
+
+function draw() {
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#1c1c1c';
+  ctx.fillRect(0, 0, W, H);
+
+  // ===== 帧尺 =====
+  ctx.fillStyle = '#242424';
+  ctx.fillRect(0, 0, W, RULER);
+  ctx.strokeStyle = '#3a3a3a';
+  ctx.beginPath(); ctx.moveTo(0, RULER); ctx.lineTo(W, RULER); ctx.stroke();
+
+  ctx.font = '10px Consolas, monospace';
+  const stepF = S.zoom > 14 ? 1 : (S.zoom > 7 ? 5 : 10);
+  for (let f = 0; f <= S.len; f += stepF) {
+    const x = frameToX(f);
+    if (x < NAME_W - 20 || x > W) continue;
+    ctx.strokeStyle = (f % (stepF * 2) === 0) ? '#4a4a4a' : '#333';
+    ctx.beginPath(); ctx.moveTo(x, RULER - 6); ctx.lineTo(x, RULER); ctx.stroke();
+    if (f % (stepF * 2) === 0) { ctx.fillStyle = '#7a7a7a'; ctx.fillText(String(f), x + 2, 11); }
+  }
+  // 时间轴范围内（0..len）可见对应关系
+
+  // ===== Summary 汇总行 =====
+  {
+    const y = RULER;
+    ctx.fillStyle = '#20262c';
+    ctx.fillRect(0, y, W, SUMH);
+    ctx.strokeStyle = '#31404e';
+    ctx.beginPath(); ctx.moveTo(0, y + SUMH); ctx.lineTo(W, y + SUMH); ctx.stroke();
+
+    // 汇总：按帧聚合所有通道的键
+    const perFrame = new Map();
+    for (const c of S.channels) {
+      if (c.on === false) continue;
+      for (const k of (S.keys[c.id] || [])) {
+        perFrame.set(k.f, (perFrame.get(k.f) || 0) + 1);
+      }
+    }
+    for (const [f, n] of perFrame) {
+      const x = frameToX(f);
+      if (x < NAME_W - 6 || x > W + 6) continue;
+      const cy = y + SUMH / 2;
+      ctx.fillStyle = n > 1 ? '#ffb055' : '#9fd0ff';
+      const s = n > 1 ? 4 : 3;
+      ctx.fillRect(x - s, cy - s, s * 2, s * 2);
+    }
+  }
+
+  // ===== 通道行 =====
+  if (!S.channels.length) {
+    ctx.fillStyle = '#666';
+    ctx.fillText(window.i18n ? i18n.t('左侧勾选参数，添加通道') : '左侧勾选参数，添加通道', 12, RULER + SUMH + 20);
+  }
+  S.channels.forEach((c, i) => {
+    const y = rowTop(i);
+    if (y + ROWH < RULER + SUMH || y > H) return;
+    const on = c.on !== false;
+
+    if (c.id === S.sel) { ctx.fillStyle = '#2b2b2b'; ctx.fillRect(0, y, W, ROWH); }
+    ctx.strokeStyle = '#262626';
+    ctx.beginPath(); ctx.moveTo(0, y + ROWH); ctx.lineTo(W, y + ROWH); ctx.stroke();
+
+    // 勾选框
+    ctx.strokeStyle = on ? '#c96a12' : '#555';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(6.5, y + 5.5, 11, 11);
+    if (on) { ctx.fillStyle = '#c96a12'; ctx.fillRect(9, y + 8, 6, 6); }
+
+    // 通道名（右对齐，仿 Blender）
+    ctx.fillStyle = !on ? '#5a5a5a' : (c.id === S.sel ? '#ffb055' : '#9a9a9a');
+    ctx.font = '11px "Microsoft YaHei", Consolas, monospace';
+    ctx.textAlign = 'right';
+    const nmTxt = (LABELS[c.id] && LABELS[c.id] !== c.id) ? LABELS[c.id]
+                : (c.label && c.label !== c.id ? c.label : c.id);
+    ctx.fillText(nmTxt, NAME_W - 8, y + 14);
+    ctx.textAlign = 'left';
+
+    // 关键帧（方块，选中变亮）
+    const ks = S.keys[c.id] || [];
+    for (const k of ks) {
+      const x = frameToX(k.f);
+      if (x < NAME_W - 6 || x > W + 6) continue;
+      const cy = y + ROWH / 2;
+      const sel2 = isSel(c.id, k.f);
+      const r = sel2 ? 4.5 : 3.5;
+      ctx.fillStyle = !on ? '#545454' : (sel2 ? '#ffffff' : '#c9d6e2');
+      ctx.fillRect(x - r, cy - r, r * 2, r * 2);
+      if (sel2) { ctx.strokeStyle = '#c96a12'; ctx.strokeRect(x - r - 1.5, cy - r - 1.5, (r + 1.5) * 2, (r + 1.5) * 2); }
+    }
+  });
+
+  // ===== 左栏遮罩（最后画，盖住滚动出去的部分）=====
+  ctx.fillStyle = '#1f1f1f';
+  ctx.fillRect(0, 0, NAME_W, H);
+  ctx.strokeStyle = '#111';
+  ctx.beginPath(); ctx.moveTo(NAME_W, 0); ctx.lineTo(NAME_W, H); ctx.stroke();
+
+  // 表头全选
+  const allOn = S.channels.length > 0 && S.channels.every(x => x.on !== false);
+  ctx.strokeStyle = allOn ? '#c96a12' : '#555';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(6.5, 4.5, 11, 11);
+  if (allOn) { ctx.fillStyle = '#c96a12'; ctx.fillRect(9, 7, 6, 6); }
+  ctx.fillStyle = '#c96a12';
+  ctx.font = '11px "Microsoft YaHei"';
+  ctx.fillText(window.i18n ? i18n.t('通道') : '通道', 22, 14);
+  // 汇总行标签
+  ctx.fillStyle = '#7fa6c8';
+  ctx.fillText(window.i18n ? i18n.t('汇总') : '汇总', 6, RULER + 13);
+
+  // 重画通道名（遮罩之后）
+  ctx.font = '11px "Microsoft YaHei", Consolas, monospace';
+  ctx.textAlign = 'right';
+  S.channels.forEach((c2, i2) => {
+    const y2 = rowTop(i2);
+    if (y2 + ROWH < RULER + SUMH || y2 > H) return;
+    const on2 = c2.on !== false;
+    ctx.strokeStyle = on2 ? '#c96a12' : '#555';
+    ctx.strokeRect(6.5, y2 + 5.5, 11, 11);
+    if (on2) { ctx.fillStyle = '#c96a12'; ctx.fillRect(9, y2 + 8, 6, 6); }
+    ctx.fillStyle = !on2 ? '#5a5a5a' : (c2.id === S.sel ? '#ffb055' : '#9a9a9a');
+    const nm2 = (LABELS[c2.id] && LABELS[c2.id] !== c2.id) ? LABELS[c2.id]
+              : (c2.label && c2.label !== c2.id ? c2.label : c2.id);
+    ctx.fillText(nm2, NAME_W - 8, y2 + 14);
+  });
+  ctx.textAlign = 'left';
+
+  // ===== 框选中 =====
+  if (band) {
+    const x1 = Math.min(band.x0, band.x1), y1 = Math.min(band.y0, band.y1);
+    const w1 = Math.abs(band.x1 - band.x0), h1 = Math.abs(band.y1 - band.y0);
+    ctx.fillStyle = 'rgba(201,106,18,0.15)';
+    ctx.fillRect(x1, y1, w1, h1);
+    ctx.strokeStyle = '#c96a12';
+    ctx.strokeRect(x1 + 0.5, y1 + 0.5, w1, h1);
+  }
+
+  // ===== 播放头 =====
+  const px = frameToX(S.frame);
+  if (px >= NAME_W - 4 && px <= W) {
+    ctx.strokeStyle = '#e05555';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    ctx.fillStyle = '#e05555';
+    ctx.fillRect(px - 5, 0, 10, 12);
+    ctx.fillStyle = '#fff';
+    ctx.font = '9px Consolas, monospace';
+    ctx.fillText(String(S.frame), px + 7, 10);
+  }
+}
+
+// ===== 命中测试 =====
+function hitKey(x, y) {
+  const i = rowFromY(y);
+  if (i < 0) return null;
+  const c = S.channels[i];
+  const ks = S.keys[c.id] || [];
+  for (const k of ks) {
+    const kx = frameToX(k.f);
+    if (Math.abs(kx - x) <= 7) return { id: c.id, f: k.f, row: i };
+  }
+  return null;
+}
+
+let drag = null;
+
+cv.addEventListener('mousedown', (e) => {
+  if (e.button === 1) return;
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+  // 表头全选
+  if (y < RULER && x < 22) {
+    const allOn = S.channels.length > 0 && S.channels.every(c2 => c2.on !== false);
+    for (const c2 of S.channels) c2.on = !allOn;
+    draw(); scrub(); saveDraft(); return;
+  }
+  // 拖播放头
+  if (y < RULER) { drag = { type: 'play' }; S.frame = xToFrame(x); scrub(); draw(); return; }
+
+  // 汇总行点一下 = 选中该帧所有键
+  if (y < RULER + SUMH && x >= NAME_W) {
+    const f = xToFrame(x);
+    S.selKeys.clear();
+    for (const c2 of S.channels) {
+      if (c2.on === false) continue;
+      if ((S.keys[c2.id] || []).some(k => k.f === f)) S.selKeys.add(keyId(c2.id, f));
+    }
+    S.frame = f; scrub(); draw(); return;
+  }
+
+  // 行内勾选框
+  if (x < 22) {
+    const r2 = rowFromY(y);
+    if (r2 >= 0) {
+      const c2 = S.channels[r2];
+      c2.on = (c2.on === false);
+      S.sel = c2.id;
+      draw(); scrub(); saveDraft(); return;
+    }
+  }
+
+  const row = rowFromY(y);
+  if (row >= 0) S.sel = S.channels[row].id;
+
+  const hit = hitKey(x, y);
+  if (hit) {
+    const e2 = e;
+    if (e2.shiftKey || e2.ctrlKey) {
+      const kid = keyId(hit.id, hit.f);
+      if (S.selKeys.has(kid)) S.selKeys.delete(kid); else S.selKeys.add(kid);
+    } else if (!isSel(hit.id, hit.f)) {
+      S.selKeys.clear();
+      S.selKeys.add(keyId(hit.id, hit.f));
+    }
+    S.frame = hit.f;
+    drag = { type: 'move', startF: hit.f, lastF: hit.f, moved: false };
+    scrub(); draw();
+    return;
+  }
+
+  // 空白：框选
+  S.selKeys.clear();
+  S.frame = xToFrame(x);
+  band = { x0: x, y0: y, x1: x, y1: y };
+  drag = { type: 'band' };
+  scrub(); draw();
+});
+
+cv.addEventListener('dblclick', (e) => {
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const row = rowFromY(y);
+  if (row < 0) return;
+  const c = S.channels[row];
+  const f = xToFrame(x);
+  const cur = evalAt(c.id, f);
+  setKey(c.id, f, cur === null ? 0 : cur);
+  S.selKeys.clear(); S.selKeys.add(keyId(c.id, f));
+  S.frame = f; scrub(); draw();
+});
+
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('mousemove', (e) => {
+  if (!drag) return;
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+  if (drag.type === 'play') { S.frame = xToFrame(x); scrub(); draw(); return; }
+
+  if (drag.type === 'band') {
+    band.x1 = x; band.y1 = y;
+    // 实时框选
+    const f1 = xToFrame(Math.min(band.x0, band.x1)), f2 = xToFrame(Math.max(band.x0, band.x1));
+    const yTop = Math.min(band.y0, band.y1), yBot = Math.max(band.y0, band.y1);
+    S.selKeys.clear();
+    S.channels.forEach((c, i) => {
+      if (c.on === false) return;
+      const y0 = rowTop(i), y1 = y0 + ROWH;
+      if (y1 < yTop || y0 > yBot) return;
+      for (const k of (S.keys[c.id] || [])) {
+        if (k.f >= f1 && k.f <= f2) S.selKeys.add(keyId(c.id, k.f));
+      }
+    });
+    draw(); return;
+  }
+
+  if (drag.type === 'move') {
+    const nf = xToFrame(x);
+    const df = nf - drag.lastF;
+    if (!df) return;
+    drag.lastF = nf; drag.moved = true;
+    // 整组平移
+    for (const kid of Array.from(S.selKeys)) {
+      const [id, fs] = kid.split('|');
+      const f0 = Number(fs);
+      const ks = S.keys[id]; if (!ks) continue;
+      const k = ks.find(o => o.f === f0);
+      if (!k) continue;
+      const t = f0 + df;
+      if (t < 0 || t > S.len) continue;
+      if (ks.some(o => o.f === t && o !== k)) continue;
+      k.f = t;
+      S.selKeys.delete(kid);
+      S.selKeys.add(keyId(id, t));
+    }
+    S.frame = nf;
+    scrub(); draw(); saveDraft();
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (drag && drag.type === 'band') { band = null; draw(); }
+  drag = null;
+});
+
+function deleteSelected() {
+  if (!S.selKeys.size) return;
+  pushHist();
+  for (const kid of Array.from(S.selKeys)) {
+    const [id, fs] = kid.split('|');
+    delKey(id, Number(fs));
+  }
+  S.selKeys.clear();
+  draw(); scrub(); saveDraft();
+}
+
+function selectAllKeys() {
+  S.selKeys.clear();
+  for (const c of S.channels) {
+    if (c.on === false) continue;
+    for (const k of (S.keys[c.id] || [])) S.selKeys.add(keyId(c.id, k.f));
+  }
+  draw();
+}
+
+$('#tl').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey) {
+    S.zoom = Math.max(2, Math.min(60, S.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+  } else {
+    S.scrollY = Math.max(0, Math.min(maxScrollY(), S.scrollY + (e.deltaY > 0 ? 1 : -1) * ROWH * 1.5));
+  }
+  draw();
+}, { passive: false });
+// ---------- 顶栏 ----------
+$('#name').oninput = () => { S.name = $('#name').value.trim() || '未命名'; saveDraft(); };
+$('#fps').onchange = () => { S.fps = Math.max(1, Number($('#fps').value) || 24); draw(); saveDraft(); };
+$('#len').onchange = () => { S.len = Math.max(2, Number($('#len').value) || 72); draw(); saveDraft(); };
+$('#play').onclick = () => S.playing ? stop() : play();
+$('#stopb').onclick = stop;
+$('#loop').onclick = () => $('#loop').classList.toggle('on');
+
+$('#clear').onclick = () => {
+  if (!confirm('清空所有关键帧？')) return;
+  S.keys = {};
+  for (const c of S.channels) S.keys[c.id] = [];
+  draw(); scrub();
+};
+
+function addById(q) {
+  const raw = String(q || '').trim();
+  if (!raw) return;
+  let found = null;
+  for (const g of (probeCfg.groups || [])) {
+    for (const it of (g.items || [])) {
+      if (it.id === raw || it.label === raw) { found = it; break; }
+    }
+    if (found) break;
+  }
+  if (!found) found = { id: raw, label: raw };
+  addChannel(found);
+  const el = document.getElementById('addp');
+  if (el) el.value = '';
+}
+// ---------- 导入 ----------
+function applyFrames(name, frames, fps) {
+  if (!Array.isArray(frames) || !frames.length) return;
+  const f = fps || 24;
+  const used = new Set();
+  for (const fr of frames) for (const k of Object.keys(fr.values || {})) used.add(k);
+  const chans = [];
+  for (const id of used) {
+    let label = id, lo = -1, hi = 1;
+    for (const g of (probeCfg.groups || [])) {
+      const it = (g.items || []).find(x => x.id === id);
+      if (it) { label = it.label || id; if (typeof it.min === 'number') lo = it.min; if (typeof it.max === 'number') hi = it.max; break; }
+    }
+    chans.push({ id, label, min: lo, max: hi, on: true });
+  }
+  chans.sort((a, b) => a.id.localeCompare(b.id));
+  const keys = {};
+  for (const c of chans) keys[c.id] = [];
+  const lastT = frames[frames.length - 1].time || 0;
+  const totalF = Math.max(2, Math.round(lastT * f) + 1);
+  for (const fr of frames) {
+    const fnum = Math.round((fr.time || 0) * f);
+    for (const [id, v] of Object.entries(fr.values || {})) {
+      if (typeof v !== 'number') continue;
+      if (!keys[id]) { keys[id] = []; }
+      const ex = keys[id].find(k => k.f === fnum);
+      if (ex) ex.v = v; else keys[id].push({ f: fnum, v });
+    }
+  }
+  for (const id of Object.keys(keys)) keys[id].sort((a, b) => a.f - b.f);
+  pushHist();
+  S.name = name || '导入的动作';
+  S.fps = f;
+  S.len = Math.max(totalF, 2);
+  S.channels = chans;
+  S.keys = keys;
+  S.sel = chans[0] ? chans[0].id : null;
+  S.frame = 0;
+  S.selKeys = new Set();
+  $('#name').value = S.name;
+  $('#fps').value = S.fps;
+  $('#len').value = S.len;
+  renderParams(); resizeCanvas(); renderVals(); scrub(); saveDraft();
+}
+
+$('#import').onclick = async () => {
+  const box = document.getElementById('importBox');
+  const list = document.getElementById('importList');
+  list.innerHTML = '<div style="padding:10px;color:#888">读取中…</div>';
+  box.style.display = 'flex';
+  try {
+    const d = await window.whale.getDict();
+    const entries = (d && d.entries) || [];
+    list.innerHTML = '';
+    if (!entries.length) {
+      list.innerHTML = '<div style="padding:10px;color:#888">动作库是空的</div>';
+      return;
+    }
+    entries.forEach((e, i) => {
+      const name = (e.keywords || [])[0] || e.prompt || ('条目' + i);
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:7px 10px;border-radius:6px;cursor:pointer';
+      row.onmouseenter = () => row.style.background = '#2a2a2a';
+      row.onmouseleave = () => row.style.background = 'transparent';
+      // 动作名来自用户输入或 AI 生成，用 textContent 写，不拼 innerHTML
+      const nameEl = document.createElement('span');
+      nameEl.style.color = '#dfe9f5';
+      nameEl.setAttribute('data-noi18n', '');
+      nameEl.textContent = name;
+      const metaEl = document.createElement('span');
+      metaEl.style.cssText = 'color:#5c7c99;font-size:11px;margin-left:8px';
+      metaEl.textContent = (e.frames || []).length + ' 帧 / ' + (e.duration || 0) + 's';
+      row.appendChild(nameEl);
+      row.appendChild(metaEl);
+      row.onclick = () => {
+        applyFrames(name, e.frames || [], S.fps || 30);
+        box.style.display = 'none';
+      };
+      list.appendChild(row);
+    });
+  } catch (err) {
+    list.textContent = '读取失败：' + (err.message || err);
+  }
+};
+// 解析各种 JSON 形态
+function parseActionJson(text) {
+  let o = JSON.parse(text);
+  if (Array.isArray(o)) return { frames: o, duration: (o[o.length - 1] || {}).time || 2 };
+  if (o && Array.isArray(o.frames)) return { frames: o.frames, duration: o.duration || (o.frames[o.frames.length - 1].time) || 2 };
+  if (o && o.trajectory && Array.isArray(o.trajectory.frames)) return { frames: o.trajectory.frames, duration: o.trajectory.duration || 2 };
+  if (o && o.entry && Array.isArray(o.entry.frames)) return { frames: o.entry.frames, duration: o.entry.duration || 2 };
+  throw new Error('认不出格式：需要 {frames:[...]} 或直接是帧数组');
+}
+
+function doImportJson(text, name) {
+  const msg = document.getElementById('importMsg');
+  try {
+    const r = parseActionJson(text);
+    if (!r.frames.length) throw new Error('frames 是空的');
+    applyFrames(name || 'JSON 导入', r.frames, S.fps || 30);
+    msg.style.color = '#7fd6a8';
+    msg.textContent = '已导入 ' + r.frames.length + ' 帧';
+    setTimeout(() => { document.getElementById('importBox').style.display = 'none'; msg.textContent = ''; }, 600);
+  } catch (e) {
+    msg.style.color = '#f88';
+    msg.textContent = '导入失败：' + (e.message || e);
+  }
+}
+
+$('#importJsonGo').onclick = () => {
+  const t = document.getElementById('importJson').value.trim();
+  if (!t) return doImportJson('', '');   // 走错误分支提示
+  doImportJson(t, 'JSON 导入');
+};
+
+$('#importFile').onclick = () => document.getElementById('importFileInput').click();
+$('#importFileInput').onchange = (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const name = f.name.replace(/\.json$/i, '');
+    document.getElementById('importJson').value = String(fr.result).slice(0, 200000);
+    doImportJson(String(fr.result), name);
+  };
+  fr.readAsText(f, 'utf-8');
+  e.target.value = '';
+};
+$('#importCancel').onclick = () => { document.getElementById('importBox').style.display = 'none'; };
+$('#save').onclick = async () => {
+  const frames = buildFrames();
+  if (!frames.length) return alert('没有关键帧');
+  const entry = {
+    keywords: [S.name],
+    prompt: S.name,
+    duration: +(S.len / S.fps).toFixed(2),
+    frames,
+    source: 'manual',
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    const d = await window.whale.getDict();
+    d.entries = (d.entries || []).filter(e => !((e.keywords || []).includes(S.name)));
+    d.entries.push(entry);
+    const r = await window.whale.saveDict(d);
+    if (r && r.ok === false) throw new Error(r.error || '写入失败');
+    await fetch('/api/reload-dict', { method: 'POST', headers: { Authorization: 'Bearer ' + await makeToken() } }).catch(() => { });
+    clearDraft();
+    alert('已存入动作库：' + S.name + '（' + frames.length + ' 帧 / ' + entry.duration + 's）');
+  } catch (e) { alert('保存失败：' + (e.message || e)); }
+};
+
+$('#search').oninput = renderParams;
+
+$('#clearDraft').onclick = () => {
+  if (!confirm('丢弃当前草稿？未保存的进度会没。')) return;
+  clearDraft();
+  S.channels = []; S.keys = {}; S.sel = null; S.frame = 0;
+  draw(); renderVals(); renderParams(); scrub();
+};
+
+$('#selAll').onclick = () => {
+  pushHist();
+  const kw = ($('#search').value || '').trim().toLowerCase();
+  for (const g of (probeCfg.groups || [])) {
+    for (const it of (g.items || [])) {
+      const hit = !kw || String(it.id).toLowerCase().includes(kw) || String(it.label || '').toLowerCase().includes(kw);
+      if (!hit) continue;
+      if (!S.channels.some(x => x.id === it.id)) {
+        S.channels.push({ id: it.id, label: it.label || it.id, min: it.min, max: it.max, on: true });
+        if (!S.keys[it.id]) S.keys[it.id] = [];
+      }
+    }
+  }
+  draw(); renderVals(); renderParams();
+};
+$('#selNone').onclick = () => {
+  pushHist();
+  S.channels = []; S.keys = {}; S.sel = null;
+  draw(); renderVals(); renderParams();
+};
+
+const __addp = document.getElementById('addp');
+if (__addp) {
+  __addp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { addById(e.target.value); e.preventDefault(); }
+  });
+}
+
+// 键盘
+window.addEventListener('keydown', (e) => {
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
+    return;
+  }
+  if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); copySel(); return; }
+  if (ctrl && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteAt(); return; }
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); S.playing ? stop() : play(); }
+  else if (e.code === 'ArrowRight') { S.frame = Math.min(S.len, S.frame + 1); scrub(); draw(); }
+  else if (e.code === 'ArrowLeft') { S.frame = Math.max(0, S.frame - 1); scrub(); draw(); }
+  else if (e.key === 'i' || e.key === 'I') {
+    if (!S.sel) return;
+    const v = evalAt(S.sel, S.frame);
+    setKey(S.sel, S.frame, v === null ? 0 : v);
+    draw();
+  } else if (e.code === 'Delete') {
+  } else if (e.code === 'Delete' || e.key === 'x' || e.key === 'X') {
+    deleteSelected();
+  } else if (e.key === 'a' || e.key === 'A') {
+    selectAllKeys();
+  } else if (e.key === 'Escape') {
+    S.selKeys.clear(); draw();
+  }
+});
+
+
+window.addEventListener('resize', resizeCanvas);
+
+function buildDatalist() {
+  const dl = document.getElementById('plistAll');
+  if (!dl) return;
+  dl.innerHTML = '';
+  for (const g of (probeCfg.groups || [])) {
+    for (const it of (g.items || [])) {
+      const o = document.createElement('option');
+      o.value = it.id;
+      o.label = (it.label || '') + ' ' + g.title;
+      dl.appendChild(o);
+    }
+  }
+}
+
+// ---------- 预览：拖动平移 / 滚轮缩放 ----------
+const VIEW = { x: 0, y: 0, s: 1 };
+function sendView() {
+  try {
+    pv().postMessage({ type: 'whale-view', zoom: VIEW.s, panX: VIEW.x, panY: VIEW.y }, '*');
+  } catch (e) { }
+}
+const applyView = sendView;
+(function bindView() {
+  const layer = document.getElementById('panlayer');
+  const stage = document.getElementById('stage');
+  if (!layer || !stage) return;
+  let drag = null;
+
+  layer.addEventListener('mousedown', (e) => {
+    drag = { x: e.clientX - VIEW.x, y: e.clientY - VIEW.y };
+    layer.classList.add('grabbing');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    VIEW.x = e.clientX - drag.x;
+    VIEW.y = e.clientY - drag.y;
+    applyView();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    layer.classList.remove('grabbing');
+  });
+
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    const cx = e.clientX - rect.left - rect.width / 2;
+    const cy = e.clientY - rect.top - rect.height / 2;
+    const old = VIEW.s;
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    let ns = Math.max(0.4, Math.min(5, old * factor));
+    if (ns === old) return;
+    // 以光标为中心缩放
+    VIEW.x = cx - (cx - VIEW.x) * (ns / old);
+    VIEW.y = cy - (cy - VIEW.y) * (ns / old);
+    VIEW.s = ns;
+    applyView();
+  }, { passive: false });
+
+  const z = (f) => { VIEW.s = Math.max(0.4, Math.min(5, VIEW.s * f)); applyView(); };
+  document.getElementById('zoomIn').onclick = () => z(1.2);
+  document.getElementById('zoomOut').onclick = () => z(1 / 1.2);
+  document.getElementById('viewReset').onclick = () => { VIEW.x = 0; VIEW.y = 0; VIEW.s = 1; applyView(); };
+  applyView();
+})();
+
+// ---------- 起 ----------
+(async () => {
+  await loadParams();
+  const restored = loadDraft();
+  // 预置几条常用通道（有草稿就跳过）
+  const preset = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'PositionY',
+    'ChestX3', 'ChestY3', 'ChestXBS', 'Param62', 'Param60', 'Param61', 'RHand', 'key7'];
+  for (const id of (restored ? [] : preset)) {
+    let label = id;
+    for (const g of (probeCfg.groups || [])) {
+      const it = (g.items || []).find(x => x.id === id);
+      if (it) { label = it.label || id; break; }
+    }
+    let lo = -1, hi = 1;
+    for (const g of (probeCfg.groups || [])) {
+      const it = (g.items || []).find(x => x.id === id);
+      if (it) { if (typeof it.min === 'number') lo = it.min; if (typeof it.max === 'number') hi = it.max; break; }
+    }
+    S.channels.push({ id, label, min: lo, max: hi, on: true });
+    S.keys[id] = [];
+  }
+  if (!S.sel) S.sel = (S.channels[0] && S.channels[0].id) || null;
+  renderParams();
+  resizeCanvas();
+  scrub();
+  renderVals();
+  buildDatalist();
+  const r = requestAnimationFrame(() => { resizeCanvas(); });
+})();
+</script>
+</body>
+</html>

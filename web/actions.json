@@ -1,0 +1,77 @@
+{
+  "$comment": "情态 → 表情 + 微动作。这个文件可以直接改，保存后重开就生效。",
+  "version": 1,
+  "fallback": {},
+  "map": {
+    "shy": {
+      "preset": "shy",
+      "expression": "脸红",
+      "note": "害羞、别过脸"
+    },
+    "tsun": {
+      "preset": "disagree",
+      "expression": "屑屑眼",
+      "note": "白眼、哼、撇嘴"
+    },
+    "smile": {
+      "preset": "smileSoft",
+      "expression": null,
+      "note": "笑、眉眼弯"
+    },
+    "down": {
+      "preset": "lookDown",
+      "expression": null,
+      "note": "低头、垂眼、叹气"
+    },
+    "confused": {
+      "preset": "curious",
+      "expression": "圈圈眼",
+      "note": "歪头、疑惑"
+    },
+    "approach": {
+      "preset": "approach",
+      "expression": null,
+      "note": "凑近、靠过来"
+    },
+    "backstep": {
+      "preset": "backstep",
+      "expression": null,
+      "note": "后退、躲开"
+    },
+    "shock": {
+      "preset": "surprise",
+      "expression": null,
+      "note": "愣住、一僵"
+    },
+    "hand": {
+      "motion": {
+        "group": "Hand",
+        "index": 0
+      },
+      "expression": null,
+      "note": "抬手"
+    }
+  },
+  "presets": {
+    "shy": "害羞转头",
+    "disagree": "摇摇头",
+    "curious": "好奇歪头",
+    "surprise": "吃了一惊",
+    "smileSoft": "笑一个",
+    "lookDown": "垂眼不说话",
+    "approach": "靠近一点",
+    "backstep": "退开半步",
+    "pout": "鼓起腮帮",
+    "turnAway": "别过脸去",
+    "peekBack": "别过头又偷看",
+    "sleepy": "困了",
+    "leanIn": "凑近看你",
+    "think": "抬眼思考",
+    "agree": "连点两下头",
+    "greet": "打招呼",
+    "wink": "眨一只眼",
+    "bow": "低头致谢",
+    "cheer": "开心庆祝",
+    "peek": "侧头偷看"
+  }
+}

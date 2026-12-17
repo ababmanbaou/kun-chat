@@ -1,0 +1,572 @@
+{
+  "_comment": "全量见probe-all-509.json文件",
+  "version": 4,
+  "groups": [
+    {
+      "title": "头 · 身体",
+      "items": [
+        {
+          "id": "ParamAngleX",
+          "label": "转头 左右",
+          "min": -30,
+          "max": 30,
+          "step": 0.5
+        },
+        {
+          "id": "ParamAngleY",
+          "label": "点头 上下",
+          "min": -30,
+          "max": 30,
+          "step": 0.5
+        },
+        {
+          "id": "ParamAngleZ",
+          "label": "歪头",
+          "min": -30,
+          "max": 30,
+          "step": 0.5
+        },
+        {
+          "id": "ParamBodyAngleX",
+          "label": "身体 左右",
+          "min": -10,
+          "max": 10,
+          "step": 0.5
+        },
+        {
+          "id": "ParamBodyAngleY",
+          "label": "身体 前后",
+          "min": -10,
+          "max": 10,
+          "step": 0.5
+        },
+        {
+          "id": "ParamBodyAngleZ",
+          "label": "身体 倾",
+          "min": -10,
+          "max": 10,
+          "step": 0.5
+        },
+        {
+          "id": "PositionX",
+          "label": "腰部左右转动",
+          "min": -30,
+          "max": 30,
+          "step": 0.1
+        },
+        {
+          "id": "PositionY",
+          "label": "整身升降",
+          "min": -30,
+          "max": 30,
+          "step": 0.1
+        },
+        {
+          "id": "PositionZ",
+          "label": "屁股向左向右斜",
+          "min": -30,
+          "max": 30,
+          "step": 0.1
+        },
+        {
+          "id": "LeanInput",
+          "label": "凑近/远离看你",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "HipZ2",
+          "label": "盆骨 上下",
+          "min": 0,
+          "max": 1,
+          "step": 0.001
+        }
+      ]
+    },
+    {
+      "title": "胸部",
+      "items": [
+        {
+          "id": "ChestX1",
+          "label": "胸·下缘 左右",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestX2",
+          "label": "胸·主体 左右",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestX3",
+          "label": "胸·上部 左右",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestXBS",
+          "label": "胸·左右倾",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestY1",
+          "label": "胸·下缘 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestY2",
+          "label": "胸·主体 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestY3",
+          "label": "胸·上部 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        },
+        {
+          "id": "ChestY4",
+          "label": "胸·下垂",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        }
+      ]
+    },
+    {
+      "title": "腿部",
+      "items": [
+        {
+          "id": "Param33",
+          "label": "双腿 并拢",
+          "min": -1,
+          "max": 1,
+          "step": 0.001
+        }
+      ]
+    },
+    {
+      "title": "眼睛",
+      "items": [
+        {
+          "id": "ParamEyeBallX",
+          "label": "眼珠 左右",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "ParamEyeBallY",
+          "label": "眼珠 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "ParamEyeLOpen",
+          "label": "左眼 开",
+          "min": 0,
+          "max": 1.5,
+          "step": 0.01
+        },
+        {
+          "id": "ParamEyeROpen",
+          "label": "右眼 开",
+          "min": 0,
+          "max": 1.5,
+          "step": 0.01
+        },
+        {
+          "id": "EyeSmile",
+          "label": "眼笑",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "LEyeSquint",
+          "label": "左眯眼",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "REyeSquint",
+          "label": "右眯眼",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "眉毛",
+      "items": [
+        {
+          "id": "ParamBrowLY",
+          "label": "左眉 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "ParamBrowRY",
+          "label": "右眉 上下",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "BrowInnerUp",
+          "label": "眉内挑",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "嘴",
+      "items": [
+        {
+          "id": "ParamMouthForm",
+          "label": "嘴角 形状",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "JawOpen",
+          "label": "下巴开",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Mouthpucker",
+          "label": "撅嘴",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "MouthFunnel",
+          "label": "张嘴",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "MouthPuckerWiden",
+          "label": "嘴宽窄",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "MouthX",
+          "label": "嘴 左右",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "MouthPressLipOpen",
+          "label": "抿嘴开",
+          "min": -0.01,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "CheeckPuff",
+          "label": "鼓脸",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "CheeckPuffR",
+          "label": "右鼓脸",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "CheeckPuffL",
+          "label": "左鼓脸",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "CheeksWiggleX",
+          "label": "收缩鼓脸",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "TongueOut",
+          "label": "吐舌",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "右手（抚胸手势）",
+      "items": [
+        {
+          "id": "Param62",
+          "label": "右大臂",
+          "min": -0.5,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param60",
+          "label": "右小臂",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param61",
+          "label": "右手腕",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "RHand",
+          "label": "右手手指张开",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param59",
+          "label": "大臂透视",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "左手（拿狗尾草/ 竖指）",
+      "items": [
+        {
+          "id": "Param36",
+          "label": "左大臂",
+          "min": -0.2,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param41",
+          "label": "左小臂",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param42",
+          "label": "左手腕",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Param43",
+          "label": "左食指",
+          "min": -0.2,
+          "max": 0.57,
+          "step": 0.01
+        },
+        {
+          "id": "Param39",
+          "label": "左大臂透视",
+          "min": -1,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "表情程度",
+      "items": [
+        {
+          "id": "key7",
+          "label": "脸红",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key2",
+          "label": "落泪",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key4",
+          "label": "爱心眼",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key5",
+          "label": "＞＜眼",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "key3",
+          "label": "圈圈眼",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "key6",
+          "label": "屑屑眼",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "key1",
+          "label": "黑脸",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key8",
+          "label": "加载",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key9",
+          "label": "大牙",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        },
+        {
+          "id": "key13",
+          "label": "流冷汗",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.1
+        }
+      ]
+    },
+    {
+      "title": "道具 / 换装",
+      "items": [
+        {
+          "id": "key11",
+          "label": "黑框眼镜",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "key12",
+          "label": "单片眼镜",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "key10",
+          "label": "大钢盆",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "Clothes1",
+          "label": "长短裙",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Clothes2",
+          "label": "大小变",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "Clothes3",
+          "label": "胸口衣服",
+          "min": -0.1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "id": "Clothes4",
+          "label": "鞋子",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        },
+        {
+          "id": "Clothes5",
+          "label": "尾巴",
+          "min": -0.1,
+          "max": 1,
+          "step": 1.1
+        }
+      ]
+    },
+    {
+      "title": "手势（1=进 0=停 -1=退）",
+      "items": [
+        {
+          "id": "Movement1",
+          "label": "左手拿着狗尾草",
+          "min": -1,
+          "max": 1,
+          "step": 1
+        },
+        {
+          "id": "Movement2",
+          "label": "右手抚胸",
+          "min": -1,
+          "max": 1,
+          "step": 1
+        },
+        {
+          "id": "Movement3",
+          "label": "左手竖食指",
+          "min": -1,
+          "max": 1,
+          "step": 1
+        }
+      ]
+    }
+  ]
+}

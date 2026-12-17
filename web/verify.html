@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 逐帧验证台</title>
+<style>
+  html,body{margin:0;background:#20262e;overflow:hidden;}
+  #wrap{position:relative;width:100vw;height:100vh;}
+  #stage{display:block;width:100vw;height:100vh;}
+  #hud{position:fixed;left:8px;top:8px;color:#8ff;font:12px/1.5 monospace;
+       background:rgba(0,0,0,.55);padding:6px 9px;border-radius:6px;white-space:pre;z-index:9;}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="stage"></canvas></div>
+<div id="hud">loading…</div>
+
+<script src="/web/vendor/pixi.min.js"></script>
+<script src="/web/vendor/live2dcubismcore.min.js"></script>
+<script src="/web/vendor/cubism4.min.js"></script>
+<script src="/web/i18n.js"></script>
+<script>
+/*
+  逐帧验证台 —— 给 AI 自己看的，不参与桌宠运行。
+  故意不用 rAF：浏览器把后台窗口的 rAF 掐到 1-2 帧/秒，
+  所以这里 autoStart:false，参数我写，帧我手动渲。
+  所有动作都从 window.V 上调用。
+*/
+(function () {
+  let W = Math.max(320, Math.floor(window.innerWidth));
+  let H = Math.max(400, Math.floor(window.innerHeight));
+  const MODEL_DIR = '/model/大肥鱼.model3.json';
+  const hud = document.getElementById('hud');
+  const L2D = (PIXI.live2d && PIXI.live2d.cubism4) ? PIXI.live2d.cubism4 : PIXI.live2d;
+  if (L2D && typeof L2D.startUpCubism4 === 'function') L2D.startUpCubism4();
+
+  const say = (s) => { hud.textContent = String(s); };
+
+  const app = new PIXI.Application({
+    view: document.getElementById('stage'),
+    width: W, height: H,
+    autoStart: false,              // ← 关键：不靠 rAF
+    backgroundAlpha: 0,
+    antialias: true,
+    preserveDrawingBuffer: true,   // ← 关键：截图/取帧随时可读
+    resolution: 1.5,
+  });
+  const V = {
+    ready: false,
+    model: null,
+    app,
+    // 由外面设：当前要显示的姿态（参数名 → 值）
+    pose: {},
+    framing: 'full',
+    lastErr: null,
+    shots: 0,
+  };
+  window.V = V;
+  window.__app = app;   // 方便调试
+
+  // ---- 姿态写入：注册在 beforeModelUpdate，跟 pet.html 同一个时机 ----
+  function applyPose() {
+    const m = V.model;
+    if (!m) return;
+    try {
+      const cm = m.internalModel.coreModel;
+      for (const k in V.pose) {
+        const idx = cm.getParameterIndex(k);
+        if (idx >= 0) cm.setParameterValueByIndex(idx, V.pose[k]);
+      }
+    } catch (e) { V.lastErr = 'applyPose: ' + e; }
+  }
+
+  function layout() {
+    const m = V.model, im = m.internalModel;
+    const base = Math.min((W * 0.95) / im.originalWidth, (H * 0.98) / im.originalHeight);
+    const zoom = ({ full: 1, half: 1.9, close: 2.7 }[V.framing] || 1);
+    m.scale.set(base * zoom);
+    m.pivot.set(0, 0);
+    m.anchor.set(0, 0);
+    const mh = im.originalHeight * base * zoom;
+    const mw = im.originalWidth * base * zoom;
+    let cy = H / 2;
+    if (V.framing === 'half') cy = 0.30 * H + mh * (0.5 - 0.14);
+    if (V.framing === 'close') cy = 0.35 * H + mh * (0.5 - 0.14);
+    m.position.set((W - mw) / 2, cy - mh / 2);
+  }
+
+  function render() {
+    try { app.renderer.render(app.stage); } catch (e) { V.lastErr = 'render: ' + e; }
+  }
+
+  // ---- 线性插值取一帧姿态 ----
+  function poseAt(frames, t) {
+    const out = {};
+    if (!frames || !frames.length) return out;
+    if (t <= frames[0].time) return Object.assign(out, frames[0].values);
+    if (t >= frames[frames.length - 1].time) return Object.assign(out, frames[frames.length - 1].values);
+    for (let i = 0; i < frames.length - 1; i++) {
+      const a = frames[i], b = frames[i + 1];
+      if (t >= a.time && t <= b.time) {
+        const span = b.time - a.time;
+        const k = span > 0 ? (t - a.time) / span : 0;
+        const keys = new Set([...Object.keys(a.values), ...Object.keys(b.values)]);
+        for (const key of keys) {
+          const av = (a.values[key] === undefined) ? 0 : a.values[key];
+          const bv = (b.values[key] === undefined) ? 0 : b.values[key];
+          out[key] = av + (bv - av) * k;
+        }
+        return out;
+      }
+    }
+    return Object.assign(out, frames[frames.length - 1].values);
+  }
+
+  V.setFraming = (f) => { V.framing = f; layout(); render(); return V.framing; };
+
+  // 改画布尺寸（视口不够高时用这个把画面压到窗口里，避免截图被裁）
+  V.size = (w, h) => {
+    W = Math.floor(w); H = Math.floor(h);
+    try { app.renderer.resize(W, H); } catch (e) { V.lastErr = 'resize: ' + e; }
+    layout(); render();
+    return [W, H];
+  };
+
+  V.hud = (on) => { hud.style.display = on ? 'block' : 'none'; return !!on; };
+
+  V.setPose = (obj) => { V.pose = Object.assign({}, obj || {}); applyPose(); render(); return Object.keys(V.pose).length; };
+
+  // 把轨迹的某一时刻摆出来并渲染。dtMs 为物理推进步长（默认 16.67）
+  V.frameAt = (frames, t, opts) => {
+    const o = opts || {};
+    V.pose = poseAt(frames, t);
+    // 先让物理追几步（胸/手臂那些是 physics 输出，需要连续 tick 才不跳）
+    const warm = (o.warm === undefined ? 3 : o.warm);
+    try {
+      for (let i = 0; i < warm; i++) {
+        applyPose();
+        V.model.internalModel.update(o.dtMs || 16.666);
+      }
+    } catch (e) { V.lastErr = 'warm: ' + e; }
+    applyPose();
+    render();
+    return { t: t, params: Object.keys(V.pose).length };
+  };
+
+  // 只推进物理，不改姿态
+  V.warm = (n, dtMs) => {
+    try {
+      for (let i = 0; i < (n || 30); i++) { applyPose(); V.model.internalModel.update(dtMs || 16.666); }
+    } catch (e) { V.lastErr = 'warm: ' + e; }
+    render();
+    return true;
+  };
+
+  V.render = render;
+
+  // ---- 连拍图版：把一条轨迹的若干时刻渲进一张大图，一次截完 ----
+  // times: [0.5, 1.0, ...]（秒）  opts.cellW/cellH 每格尺寸，opts.cols 列数
+  V.sheet = (frames, times, opts) => {
+    const o = opts || {};
+    const cellW = o.cellW || 240;
+    const cellH = o.cellH || 400;
+    const cols = o.cols || 4;
+    const rows = Math.ceil(times.length / cols);
+    const pad = 4, labelH = 18;
+
+    const sheet = document.createElement('canvas');
+    sheet.width = cols * (cellW + pad) + pad;
+    sheet.height = rows * (cellH + labelH + pad) + pad;
+    const ctx = sheet.getContext('2d');
+    ctx.fillStyle = '#20262e';
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+    ctx.font = '11px monospace';
+    ctx.textBaseline = 'top';
+
+    const srcW = app.view.width, srcH = app.view.height;
+
+    for (let i = 0; i < times.length; i++) {
+      const t = times[i];
+      V.pose = poseAt(frames, t);
+      const warm = (o.warm === undefined ? 4 : o.warm);
+      try {
+        for (let k = 0; k < warm; k++) { applyPose(); V.model.internalModel.update(o.dtMs || 16.666); }
+      } catch (e) { V.lastErr = 'sheet warm: ' + e; }
+      applyPose();
+      render();
+
+      const cx = pad + (i % cols) * (cellW + pad);
+      const cy = pad + Math.floor(i / cols) * (cellH + labelH + pad) + labelH;
+      const sc = Math.min(cellW / srcW, cellH / srcH);
+      const dw = srcW * sc, dh = srcH * sc;
+      ctx.drawImage(app.view, cx + (cellW - dw) / 2, cy + (cellH - dh) / 2, dw, dh);
+
+      // 标签：时刻 + 几个关键参数值
+      ctx.fillStyle = '#8ff';
+      ctx.fillText('t=' + t.toFixed(2) + 's', cx + 2, cy - labelH + 2);
+      if (o.label) {
+        try {
+          const cm = V.model.internalModel.coreModel;
+          const parts = o.label.map((id) => {
+            const ix = cm.getParameterIndex(id);
+            const v = ix >= 0 ? cm.getParameterValueByIndex(ix) : 0;
+            return id.replace(/^Param/, '') + '=' + Number(v).toFixed(2);
+          });
+          ctx.fillStyle = '#9ab';
+          ctx.fillText(parts.join(' '), cx + 60, cy - labelH + 2);
+        } catch (e) { }
+      }
+      ctx.strokeStyle = '#33404d';
+      ctx.strokeRect(cx - 1, cy - 1, cellW + 2, cellH + 2);
+    }
+
+    // 显示图版，藏起原画布
+    let old = document.getElementById('sheet');
+    if (old) old.remove();
+    sheet.id = 'sheet';
+    sheet.style.cssText = 'position:fixed;inset:0;z-index:8;background:#20262e;';
+    document.body.appendChild(sheet);
+    app.view.style.visibility = 'hidden';
+    return { w: sheet.width, h: sheet.height, cells: times.length, cols: cols };
+  };
+
+  V.closeSheet = () => {
+    const s = document.getElementById('sheet');
+    if (s) s.remove();
+    app.view.style.visibility = 'visible';
+    return true;
+  };
+
+  // 读回某个参数真实生效值（核对用）
+  V.get = (ids) => {
+    const cm = V.model.internalModel.coreModel;
+    const out = {};
+    (ids || Object.keys(V.pose)).forEach((k) => {
+      const i = cm.getParameterIndex(k);
+      out[k] = i >= 0 ? Number(cm.getParameterValueByIndex(i).toFixed(4)) : null;
+    });
+    return out;
+  };
+
+  // 把当前画布存到 server 的 logs/petshot.png（看截图之外的备用通道）
+  V.save = async () => {
+    const cv = app.view;
+    const data = cv.toDataURL('image/png');
+    const r = await fetch('/api/shot', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: data, sx: 'verify' })
+    });
+    V.shots++;
+    return { ok: r.ok, bytes: data.length, n: V.shots };
+  };
+
+  // ---- 启动 ----
+  PIXI.live2d.Live2DModel.from(MODEL_DIR, { autoInteract: false })
+    .then((model) => {
+      V.model = model;
+      window.__whaleState = { model: model };  // 兼容一些外部脚本
+      try { model.internalModel.renderer.setClippingMaskBufferSize(2048) } catch (e) { }
+      app.stage.addChild(model);
+      try { model.internalModel.on('beforeModelUpdate', applyPose); } catch (e) { V.lastErr = 'hook: ' + e; }
+      layout();
+      render();
+      V.ready = true;
+      say('ready · 509 params · ' + W + 'x' + H + ' @1.5\n'
+        + 'V.setPose / V.frameAt(frames,t) / V.warm / V.get([...]) / V.save()');
+    })
+    .catch((e) => { V.lastErr = 'load: ' + e; say('LOAD FAIL ' + e); });
+})();
+</script>
+</body>
+</html>

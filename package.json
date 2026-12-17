@@ -1,0 +1,15 @@
+{
+  "name": "kun-chat",
+  "version": "0.1.0",
+  "private": false,
+  "description": "鲲chat —— 会说话的 Live2D 桌宠",
+  "license": "MIT",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "serve": "node server.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.2.2"
+  }
+}

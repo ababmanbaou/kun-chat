@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 桌面</title>
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;}
+  #stage{display:block;width:100vw;height:100vh;}
+  #bubble{
+    position:fixed;left:50%;bottom:calc(100% - 96px);transform:translateX(-50%);
+    max-width:min(440px,86vw);padding:10px 14px;border-radius:14px;
+    background:rgba(22,32,44,.9);color:var(--bubble-color,#e6f0fa);font:var(--bubble-fs,14px)/1.65 "Microsoft YaHei",system-ui,sans-serif;
+    box-shadow:0 6px 22px rgba(0,0,0,.35);border:1px solid rgba(90,140,190,.35);
+    opacity:0;transition:opacity .18s ease;pointer-events:none;white-space:pre-wrap;word-break:break-word;
+  }
+  #bubble.on{opacity:1;}
+  #bubble .tail{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+    width:12px;height:12px;background:rgba(22,32,44,.9);border-right:1px solid rgba(90,140,190,.35);
+    border-bottom:1px solid rgba(90,140,190,.35);rotate:45deg;}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    color:#ffb3b3;font:13px/1.6 monospace;padding:20px;white-space:pre-wrap;background:rgba(0,0,0,.8);}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="bubble"><span id="bubbleText" data-noi18n></span><i class="tail"></i></div>
+<div id="err"></div>
+
+<script src="/web/vendor/pixi.min.js"></script>
+<script src="/web/vendor/live2dcubismcore.min.js"></script>
+<script src="/web/vendor/cubism4.min.js"></script>
+<script src="/web/i18n.js"></script>
+<script>
+(function () {
+  const MODEL_DIR = '/model/大肥鱼.model3.json';
+  const errBox = document.getElementById('err');
+  const bubble = document.getElementById('bubble');
+  const bubbleText = document.getElementById('bubbleText');
+
+  function fail(msg) {
+    errBox.style.display = 'flex';
+    errBox.textContent = '加载失败\n\n' + msg;
+    console.error(msg);
+  }
+
+  // cubism4 必须先启动，再建 Application
+  const L2D = (PIXI.live2d && PIXI.live2d.cubism4) ? PIXI.live2d.cubism4 : PIXI.live2d;
+  if (L2D && typeof L2D.startUpCubism4 === 'function') L2D.startUpCubism4();
+
+  const app = new PIXI.Application({
+    // 照鲸伴：锁 30 帧。她那边也是 30，60 帧下同样的数据会看出抖动
+    view: document.getElementById('stage'),
+    autoStart: true,
+    resizeTo: window,
+    backgroundAlpha: 0,
+    antialias: true,
+    preserveDrawingBuffer: true,
+    // 超采样：尾巴和鼻影的串色主要是分辨率不够导致的蒙版糊
+    resolution: Math.max(2, Math.min(window.devicePixelRatio || 1, 3)),
+    autoDensity: true,
+  });
+
+  const state = {
+    model: null,
+    presets: null,      // { gestures, channels }
+    hold: [],           // 当前持续施加的帧姿态 [{t0,pose}]
+    holdStart: 0,
+    face: [],           // 表情参数 [{id,value,blend}]
+    faceTable: {},
+    mouth: 0,
+    speaking: false,
+    gaze: { x: 0, y: 0 },
+    follow: true,
+    framing: 'full',
+    zoom: 1, 
+    track: { eyeX: 0.4, eyeY: 0.35, headX: 22, headY: 29, headZ: 16, bodyZ: 16, bodyX: 14 },
+  trackWeight: 1, trackTarget: 1,   // 播动画时平滑降到 0，避免追踪每帧盖掉动画参数
+  lastV: {},                        // 自建账本：每个参数上一次写进去的值（核心模型读回不可信）
+  };
+
+  // 主进程下发的显示配置（一开始就挂上，别等模型加载完，否则会丢消息）
+  if (window.whale && window.whale.on) {
+    window.whale.on('whale-config', (cfg) => {
+      if (!cfg) return;
+      state.framing = cfg.framing || 'full';
+      state.zoom = Number(cfg.zoom) || 1;
+      state.follow = cfg.follow !== false;
+      if (cfg.track) for (const k of Object.keys(cfg.track)) { if (typeof cfg.track[k] === 'number') state.track[k] = cfg.track[k] }
+      if (cfg.fps) { try { app.ticker.maxFPS = Number(cfg.fps) } catch { } }
+      if (typeof state.fit === 'function') state.fit();
+    });
+    // 原点由模型自己的位置算：取景、大小一变，眼睛在哪就在哪
+    // 只保存原始光标，具体换算放到每帧里做（照鲸伴）
+    // 动作编排页的试播
+    window.whale.on('whale-preview', (item) => {       if (!item || !window.Doll) return;
+      try {
+        if (item.motion && item.motion.group) {
+          const gi = item.motion.index || 0;
+          Doll.playMotion(item.motion.group, gi, 1600);
+          clearTimeout(window.__motionBack);
+          // 举手这类动画只有「切出去」，不会自己放下，得补一次「切回来」
+          window.__motionBack = setTimeout(() => { try { Doll.playMotion(item.motion.group, gi === 0 ? 1 : 0, 1200) } catch (e3) { } }, 1400);
+        }
+        else if (item.preset) Doll.playPreset(item.preset, 1600);
+        if (item.expression) Doll.setFace(item.expression);
+        // 这条路是「动作库播放」和「演出」共用的：保留 640ms 过渡
+        // （只有编辑器那个 iframe 走 postMessage 时带 preDelay:0，见下方 whale-play）
+        if (item.trajectory) Doll.playTrajectory(item.trajectory);
+        if (item.frames && item.frames.length) { try { Doll.playTrajectory({ duration: item.time / 1000 || 2, frames: item.frames }) } catch (e) { } }
+        if (Array.isArray(item.gestures)) { for (const gs of item.gestures) playGesture(gs); }
+        // 只有纯表情/预设才需要 1.7 秒后收；有轨迹的让它自己播完（自带淡出）
+        clearTimeout(window.__previewTimer);
+        const hasTraj = (item.trajectory && item.trajectory.frames) ||
+                        (item.frames && item.frames.length);
+        if (!hasTraj) {
+          window.__previewTimer = setTimeout(() => { try { Doll.resetPose() } catch (e2) { } }, 1700);
+        }
+      } catch (e) { }
+    });
+    window.whale.on('whale-probe', (vals) => {
+      if (vals && vals.__reset) {
+        // 真正回正：只清参数不够 —— 动画姿态每帧都在写参数，会盖回来
+        state.probe = {};
+        state.traj = [];
+        state.hold = [];
+        state.face = [];
+        state.activeGesture = null;
+        // 三个手势全收（这里必须全收，否则上一轮的姿态残留）
+        try { Doll.playMotion('Hand', 1, 300) } catch (e) { }
+        try { Doll.playMotion('Point', 1, 300) } catch (e) { }
+        try { Doll.playMotion('Grass', 1, 300) } catch (e) { }
+        // 表情也清掉
+        try { Doll.setFace(null) } catch (e) { }
+        return;
+      }
+      try {
+        const c3 = state.model && state.model.internalModel.coreModel;
+        if (!c3 || !vals) return;
+        for (const [k, v] of Object.entries(vals)) {
+          let pid = k;
+          const pi3 = c3.getParameterIndex('Param' + k); if (c3.getParameterIndex(pid) < 0 && pi3 >= 0 && pi3 < c3.getParameterCount()) pid = 'Param' + k;
+          if (c3.getParameterIndex(pid) >= 0 && isFinite(v)) c3.setParameterValueById(pid, v);
+        }
+        state.probe = Object.assign({}, state.probe || {}, vals);
+      } catch (e) { }
+    });
+    window.whale.on("whale-cursor", (p) => {
+      if (!p) return;
+      state.cursor = p;
+    });
+    // 调试：Ctrl+Shift+F12（主进程全局快捷键转发过来）开关布料物理
+    window.whale.on('phys-toggle', () => {
+      if (!window.__applyPhysics) return;          // 还没初始化好就先不理
+      const next = !state.physOn;
+      state.physOn = next;
+      try { window.__applyPhysics(next); } catch (e) { }
+      try { Doll.say(window.i18n ? i18n.t(next ? '物理开' : '物理关') : (next ? '物理开' : '物理关'), 1200); } catch (e) { }
+      console.log('[phys] ' + (next ? 'on' : 'off'));
+    });
+
+  }
+  // ===== 以下两个函数原样取自鲸伴 web/gaze.mjs =====
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  function gazeTarget(point, bounds) {
+    if (!point || !bounds || bounds.width <= 0 || bounds.height <= 0) return { x: 0, y: 0 };
+    const dx = point.x - (bounds.x + bounds.width * .5);
+    const dy = (bounds.y + bounds.height * .18) - point.y;
+    return {
+      x: Math.tanh(dx / Math.max(160, bounds.width * .8)),
+      y: Math.tanh(dy / Math.max(140, bounds.height * .4)),
+    };
+  }
+  function stepGaze(state, target, seconds) {
+    const dt = clampN(seconds, 0, .1);
+    const eyes = 1 - Math.exp(-dt / .1);
+    const head = 1 - Math.exp(-dt / .28);
+    return {
+      x: state.x + (target.x - state.x) * eyes,
+      y: state.y + (target.y - state.y) * eyes,
+      hx: state.hx + (target.x - state.hx) * head,
+      hy: state.hy + (target.y - state.hy) * head,
+    };
+  }
+  // ===== 原文到此 =====
+  // ---------- 通道 → 参数 ----------
+  function core() { return state.model.internalModel.coreModel; }
+
+  function paramLimits() {
+    const m = core().getModel();
+    return { min: m.parameters.minimumValues, max: m.parameters.maximumValues, idx: m.parameters.ids };
+  }
+
+  function applyChannel(channel, value, ids) {
+    const lim = paramLimits();
+    const eye = channel === 'eyeL' || channel === 'eyeR';
+    for (const id of ids) {
+      const i = lim.idx.indexOf(id);
+      if (i < 0) continue;
+      const cur = core().getParameterValueByIndex(i);
+      const target = (eye ? value < 0 : value > 0) ? lim.max[i] : lim.min[i];
+      core().setParameterValueByIndex(i, cur + (target - cur) * Math.abs(value));
+    }
+  }
+
+  // 按时间采样帧
+  function sampleFrames(frames, elapsed) {
+    const next = frames.findIndex(f => f[0] > elapsed);
+    if (next < 1) return {};
+    const [ts, from] = frames[next - 1];
+    const [te, to] = frames[next];
+    const t = (elapsed - ts) / Math.max(1, te - ts);
+    const e = t * t * (3 - 2 * t);
+    const keys = new Set([...Object.keys(from), ...Object.keys(to)]);
+    const out = {};
+    for (const k of keys) out[k] = (from[k] ?? 0) * (1 - e) + (to[k] ?? 0) * e;
+    return out;
+  }
+
+  // ---------- 每帧驱动 ----------
+  function tick() {
+    state.tickCount = (state.tickCount || 0) + 1;
+    try { tickBody(); } catch (e) { state.lastTickError = String((e && e.stack) || e); }
+  }
+  function tickBody() {
+    const m = state.model;
+    if (!m) return;
+    const c = core();
+    const t = performance.now() / 1000;
+
+    // 呼吸
+    c.setParameterValueById('ParamBreath', (Math.sin(t * 1.7) + 1) / 2); 
+    // 关闭追踪时把人扶正（否则会停在最后那个姿势）
+    if (!state.follow) {
+      if (state.smooth) { state.smooth.x = 0; state.smooth.y = 0; }
+      c.setParameterValueById('ParamEyeBallX', 0);
+      c.setParameterValueById('ParamEyeBallY', 0);
+      c.setParameterValueById('ParamAngleX', Math.sin(t * .5) * 1.5);
+      c.setParameterValueById('ParamAngleY', 0);
+      c.setParameterValueById('ParamAngleZ', Math.sin(t * .43) * 1.2);
+      c.setParameterValueById('ParamBodyAngleZ', Math.sin(t * .4) * 1.2);
+      c.setParameterValueById('ParamBodyAngleX', 0);
+    }
+
+    // 鼠标追踪：照鲸伴的做法——包围盒求目标 + tanh 归一 + 按 dt 缓动，眼睛和头分开缓动
+    const nowMs = performance.now();
+    // gaze 可能早先被建过（只有 x/y），hx/hy 是 undefined → 会算出 NaN → 头部网格整个消失
+    if (!state.gaze) state.gaze = {};
+    for (const k of ['x', 'y', 'hx', 'hy']) {
+      if (typeof state.gaze[k] !== 'number' || !isFinite(state.gaze[k])) state.gaze[k] = 0;
+    }
+    let target = { x: 0, y: 0 };
+    if (state.follow && state.cursor) {
+      const b = state.model.getBounds();
+      const cb = {
+        x: state.cursor.wx + b.x,
+        y: state.cursor.wy + b.y,
+        width: b.width,
+        height: b.height,
+      };
+      target = gazeTarget({ x: state.cursor.cx, y: state.cursor.cy }, cb);
+    }
+    const dtS = (nowMs - (state.gazeTime || nowMs)) / 1000;
+    state.gaze = stepGaze(state.gaze, target, dtS);
+    state.gazeTime = nowMs;
+    const gz = state.gaze;
+
+    // 头单独再压一道：眼睛那点毛刺到不了头
+    if (!state.hs) state.hs = { x: 0, y: 0 };
+    state.hs.x += (gz.hx - state.hs.x) * 0.14;
+    state.hs.y += (gz.hy - state.hs.y) * 0.14;
+    const hs = state.hs;
+    // 腰走单独一条更慢的通道：不跟头挤同一个数，避免自激
+    if (!state.bs) state.bs = { x: 0, y: 0 };
+    state.bs.x += (hs.x - state.bs.x) * 0.12;
+    state.bs.y += (hs.y - state.bs.y) * 0.12;
+    const bs = state.bs;
+    if (!isFinite(bs.x)) bs.x = 0;
+    if (!isFinite(bs.y)) bs.y = 0;
+    if (!isFinite(hs.x)) hs.x = 0;
+    if (!isFinite(hs.y)) hs.y = 0;
+
+    // 追踪权重：播动画时平滑降到 0，避免每帧把动画参数盖回去
+    try {
+      const tw = Math.max(0, Math.min(1, state.trackWeight));
+      // 进入动画（降）慢一点、淡入更长；播完（升）保持原速
+      const twRate = (state.trackTarget < state.trackWeight) ? 0.14 : 0.12;
+      state.trackWeight += (state.trackTarget - state.trackWeight) * twRate;
+      if (!isFinite(state.trackWeight)) state.trackWeight = state.trackTarget;
+    } catch (eW) { }
+    const TW = Math.max(0, Math.min(1, state.trackWeight));
+    // 动画只在"它自己用到的管道"上接管；没用到的照常跟鼠标。
+    // 以前是一播动画就把整个追踪关掉，结果腰和身体被一起拽回 0。
+    const held = new Set();
+    for (const tr of (state.traj || [])) for (const id of (tr.used || [])) held.add(id);
+    // 动画播完之后，被它占过的管道不能一下子弹回鼠标位置，用 350ms 交还
+    let RW = 1;
+    if (state.relIds && state.relIds.size) {
+      const k = Math.min(1, (performance.now() - (state.relAt || 0)) / 350);
+      RW = k;
+      if (k >= 1) state.relIds = null;
+    }
+    const W = (id) => (state.relIds && state.relIds.has(id)) ? (TW * RW) : TW;
+    try {
+    // 边写边记账：核心模型读回永远是 0（getParameterValueById/ByIndex 都靠不住），
+    // 所以自己维护一份"上一笔写进去的值"，播放前要靠它判断有没有东西需要归零。
+    if (!state.lastV) state.lastV = {};
+    const put = (id, val) => {
+      if (held.has(id)) return;
+      c.setParameterValueById(id, val);
+      state.lastV[id] = val;
+    };
+    // 不再夹 sin 摇摆：以前这几行自带 Math.sin(t*..)*3 的摇晃，
+    // 鼠标不动她也在摇，这就是「一直摇晃身体」的来源。
+    // ===== 待机：没动画、没试播的时候，给一点点活气 =====
+    // 极轻的呼吸 + 极慢的头飘。幅度是刻意压小的：超过一两度就晃眼。
+    // 有动画在播 / 有试播值时权重淡到 0，不跟动作抢。
+    const idleWant = ((!state.traj || !state.traj.length) && (!state.probe || !Object.keys(state.probe).length)) ? 1 : 0;
+    state.idleW = (typeof state.idleW === 'number' ? state.idleW : 0) + (idleWant - (state.idleW || 0)) * 0.06;
+    if (!state.idleT0) state.idleT0 = performance.now();
+    const iT = (performance.now() - state.idleT0) / 1000;
+    const idleK = (state.idleW || 0) * (typeof state.idleScale === 'number' ? state.idleScale : 1);
+    const br  = Math.sin(iT * 2 * Math.PI / 3.6);              // 3.6 秒一次呼吸
+    const dBodyY = br * 1.1 * idleK;                            // 身体起伏（基准幅度 6.5）
+    const dBodyX = Math.sin(iT * 2 * Math.PI / 3.6 - 0.5) * 0.45 * idleK;
+    const dHeadY = Math.sin(iT * 0.31) * 1.3 * idleK;           // 极慢的头飘，周期约 20 秒
+    const dHeadX = Math.sin(iT * 0.23 + 1.1) * 0.9 * idleK;
+    const dHeadZ = Math.sin(iT * 0.19 + 2.2) * 0.7 * idleK;
+    put('ParamBodyAngleY', dBodyY);
+    put('ParamEyeBallX', gz.x * state.track.eyeX * W('ParamEyeBallX'));
+    put('ParamEyeBallY', gz.y * state.track.eyeY * W('ParamEyeBallY'));
+    put('ParamAngleX', clampN(hs.x * state.track.headX * W('ParamAngleX') + dHeadX, -state.track.headX, state.track.headX));
+    put('ParamAngleZ', clampN(-hs.x * state.track.headZ * W('ParamAngleZ') + dHeadZ, -state.track.headZ, state.track.headZ));
+    put('ParamAngleY', clampN(hs.y * state.track.headY * W('ParamAngleY') + dHeadY, -state.track.headY, state.track.headY));
+    put('ParamBodyAngleZ', clampN(bs.x * state.track.bodyZ * W('ParamBodyAngleZ') + dBodyX, -state.track.bodyZ, state.track.bodyZ));
+    put('ParamBodyAngleX', clampN(bs.y * state.track.bodyX * W('ParamBodyAngleX'), -state.track.bodyX, state.track.bodyX));
+    } catch (e) { }
+    // 轨迹播放（鲸语格式）
+    if (state.traj && state.traj.length) {
+      const now2 = performance.now();
+      const keep = [];
+      for (const tr of state.traj) {
+        const t = now2 - tr.start;
+        if (t < 0) {
+          // 预退场：把这条动画要用到的每条管道，从当前值 smootherstep 归到 0。
+          // 没用到的管道不去碰（腰、腿、别的什么都不动）。
+          try {
+            const pre = tr.preMs || 640;
+            const prog = Math.max(0, Math.min(1, (t + pre) / pre));
+            const e = prog * prog * prog * (prog * (prog * 6 - 15) + 10);  // smootherstep
+            const cc = state.model.internalModel.coreModel;
+            for (const id of (tr.used || [])) {
+              const idx = cc.getParameterIndex(id);
+              if (idx < 0) continue;
+              const from = (tr.snap && typeof tr.snap[id] === 'number') ? tr.snap[id] : 0;
+              cc.setParameterValueByIndex(idx, from * (1 - e));
+            }
+          } catch (eC) { }
+          keep.push(tr); continue;
+        }
+        // 注意：这里曾经把 trackWeight 钳成 0，等于一开动画就把整个追踪关掉，
+        // 追踪在写的头/腰/身体/眼珠会一起归零再爬回来——看着就是腰和身体在乱动。
+        // 现在改用上面的 held 集合逐参数让位，不需要动全局权重了。
+        const fr = tr.frames;
+        const total = fr[fr.length - 1].time * 1000;
+        const tt = Math.max(0, Math.min(total, t));   // t 是毫秒，别再多除一次 1000
+        // 找到包住 tt 的两帧
+        let a = fr[0], b = fr[fr.length - 1];
+        for (let i = 0; i < fr.length - 1; i++) {
+          if (tt >= fr[i].time * 1000 && tt <= fr[i + 1].time * 1000) { a = fr[i]; b = fr[i + 1]; break; }
+        }
+        const span = (b.time - a.time) * 1000 || 1;
+        const k = Math.max(0, Math.min(1, (tt - a.time * 1000) / span));
+        const keys = new Set([...Object.keys(a.values || {}), ...Object.keys(b.values || {})]);
+        for (const id of keys) {
+          const va = a.values?.[id], vb = b.values?.[id];
+          const from = typeof va === 'number' ? va : (typeof vb === 'number' ? vb : 0);
+          const to = typeof vb === 'number' ? vb : from;
+          const v = from + (to - from) * k;
+          if (isFinite(v)) {             // 鲸语用 AngleX 这种简写，这条鱼是 ParamAngleX —— 不存在就补前缀再试
+            let pid = id;
+            // 关键：模型里 'AngleZ' 和 'ParamAngleZ' 是两个不同的参数，前者没人用；有 Param 版就用 Param 版
+            try { const pi = c.getParameterIndex('Param' + id); if (pi >= 0 && pi < c.getParameterCount()) pid = 'Param' + id; } catch (e4) { }
+            try { c.setParameterValueById(pid, v); state.lastV[pid] = v; } catch (e5) { }
+          }
+        }
+        if (t < tr.dur) keep.push(tr);
+      }
+      if (!keep.length && state.traj.length) {
+        const ids = new Set();
+        for (const tr of state.traj) for (const id of (tr.used || [])) ids.add(id);
+        state.relIds = ids;
+        state.relAt = performance.now();
+      }
+      state.traj = keep;  // 播完：追踪平滑回来
+    }
+
+    if (state.probe) {
+      for (const [k, v] of Object.entries(state.probe)) {
+        let pid = k;
+        try { const pi2 = c.getParameterIndex('Param' + k); if (c.getParameterIndex(pid) < 0 && pi2 >= 0 && pi2 < c.getParameterCount()) pid = 'Param' + k; } catch (e) { }
+        try { if (isFinite(v)) { c.setParameterValueById(pid, v); if (!state.lastV) state.lastV = {}; state.lastV[pid] = v; } } catch (e) { }
+      }
+    }
+
+    // 眨眼
+    // 眨眼：只在真的眨的时候缩放当前值，平时绝不覆盖
+    // （以前每帧硬写 1，会把「睁大眼」这类表演整个抹掉）
+    const blink = (t % 4.3) < 0.14 ? Math.abs((t % 4.3) / 0.07 - 1) : 1;
+    if (blink < 0.999) {
+      const iL = c.getParameterIndex('ParamEyeLOpen');
+      const iR = c.getParameterIndex('ParamEyeROpen');
+      if (iL >= 0) c.setParameterValueByIndex(iL, c.getParameterValueByIndex(iL) * blink);
+      if (iR >= 0) c.setParameterValueByIndex(iR, c.getParameterValueByIndex(iR) * blink);
+    }
+
+    // 嘴：文字驱动——按当前这句话的每个字给一个口型
+    // 注意：不说话时「绝不写」嘴部参数，否则会盖掉表情里的张嘴/抿嘴
+    if (state.speaking && state.mouthSlots && state.mouthSlots.length) {
+      const el = performance.now() - state.mouthStart;
+      const slots = state.mouthSlots;
+      const per = slots.per || 120;
+      let idx = Math.floor(el / per);
+      if (idx >= slots.length) idx = idx % slots.length;
+      const cur = slots[idx];
+      const localT = ((el - idx * per) / per);
+      const env = Math.sin(Math.PI * Math.min(1, Math.max(0, localT)));
+      if (cur && cur.v) {
+        const open = cur.amp * env;
+        // ParamA/I/U/E/O 这模型不接，真正生效的是下面三个
+        c.setParameterValueById('ParamMouthOpenY', Math.max(0, Math.min(1, open)));
+        c.setParameterValueById('JawOpen', Math.max(0, Math.min(1, open * 0.65)));
+        // 元音形状：a/i 嘴宽，o/u 嘴圆，e 中性
+        const form = ({ a: 0.25, i: 0.55, e: 0.0, o: -0.45, u: -0.6 })[cur.v] ?? 0;
+        c.setParameterValueById('ParamMouthForm', form);
+        // 元音参数也顺手写上（模型不接也无害）
+        try {
+          c.setParameterValueById('ParamA', cur.v === 'a' ? open : 0);
+          c.setParameterValueById('ParamI', cur.v === 'i' ? open : 0);
+          c.setParameterValueById('ParamU', cur.v === 'u' ? open : 0);
+          c.setParameterValueById('ParamE', cur.v === 'e' ? open : 0);
+          c.setParameterValueById('ParamO', cur.v === 'o' ? open : 0);
+        } catch (e) { }
+      } else {
+        c.setParameterValueById('ParamMouthOpenY', 0);
+        c.setParameterValueById('JawOpen', 0);
+      }
+    }
+
+    // 表情（Add 叠在基础值上）
+    for (const f of state.face) {
+      try { c.addParameterValueById(f.id, f.value, 1); } catch {}
+    }
+
+    // 动作帧
+    if (state.hold.length) {
+      const el = performance.now() - state.holdStart;
+      const last = state.hold[state.hold.length - 1][0];
+      const clamped = Math.min(el, last);
+      const pose = sampleFrames(state.hold, clamped);
+      if (state.presets) {
+        for (const [ch, v] of Object.entries(pose)) {
+          if (!v) continue;
+          const ids = state.presets.channels[ch];
+          if (ids) applyChannel(ch, v, ids);
+        }
+      }
+    }
+  }
+
+  // 原生手势定义（来自鲸语 model-profile.json 的 actions.gesture.joints）
+  const GESTURE_DEFS = {
+    hand_on_chest: { group: 'Hand', enter: 0, exit: 1,
+      joints: { upperArm: 'Param62', perspective: 'Param59', forearm: 'Param60', wrist: 'Param61' } },
+    point: { group: 'Point', enter: 0, exit: 1,
+      joints: { upperArm: 'Param36', perspective: 'Param39', forearm: 'Param41', wrist: 'Param42', finger: 'Param43' } },
+    grass: { group: 'Grass', enter: 0, exit: 1,
+      joints: { upperArm: 'Param36', perspective: 'Param39', forearm: 'Param41', wrist: 'Param42' } },
+  };
+
+  /** 手势：先播进入动画，再把 accents 摊成参数曲线，最后退出 */
+  function playGesture(spec) {
+    const g = GESTURE_DEFS[spec && spec.name];
+    if (!g) return false;
+    const dur = Math.max(1.5, Number(spec.duration) || 4);      // 秒
+    const accents = Array.isArray(spec.accents) ? spec.accents : [];
+    const t0 = 1.15;                                            // 等进入动画播完
+    const t1 = Math.max(t0 + 0.3, dur - 1.15);                   // 退出前停手
+
+    // 播进入
+    state.activeGesture = spec.name;
+    try { Doll.playMotion(g.group, g.enter, 0); } catch (e) { }
+
+    // accents → 关键帧
+    const frames = [{ time: t0, values: {} }];
+    let cur = {};
+    const sorted = accents.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
+    for (const a of sorted) {
+      const at = Math.max(t0, Math.min(t1, t0 + (Number(a.at) || 0)));
+      const d = Math.max(0.08, Number(a.duration) || 0.6);
+      const vals = a.values || {};
+      const next = Object.assign({}, cur);
+      for (const [joint, v] of Object.entries(vals)) {
+        const pid = g.joints[joint];
+        if (pid && typeof v === 'number') next[pid] = Math.max(-1, Math.min(1, v));
+      }
+      frames.push({ time: at, values: Object.assign({}, next) });
+      frames.push({ time: Math.min(t1, at + d), values: Object.assign({}, next) });
+      cur = next;
+    }
+    frames.push({ time: t1, values: {} });
+
+    // 用现有轨迹引擎播参数变化
+    state.traj = state.traj || [];
+    state.traj.push({ start: performance.now(), dur: t1 * 1000, frames });
+
+    // 到点退出手势
+    clearTimeout(window.__gestureExit);
+    window.__gestureExit = setTimeout(() => {
+      try { Doll.playMotion(g.group, g.exit, 0); } catch (e) { }
+      if (state.activeGesture === spec.name) state.activeGesture = null;
+    }, Math.round(t1 * 1000));
+    return true;
+  }
+// ---------- 口型：文字 → 音节序列 ----------
+// 汉字按码位分流到 a/o/e/i/u（近似中文元音分布），英文按字母，标点闭嘴。
+function buildMouthSlots(text) {
+  const s = String(text || '');
+  const out = [];
+  for (const ch of s) {
+    const code = ch.codePointAt(0);
+    // 标点、空白：闭嘴
+    if (!/[\p{L}\p{N}]/u.test(ch)) { out.push({ v: null, amp: 0 }); continue; }
+    // 英文字母
+    const low = ch.toLowerCase();
+    if (/[a-z]/.test(low)) {
+      const map = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i', w: 'u' };
+      const v = map[low];
+      out.push(v ? { v, amp: 0.75 } : { v: 'e', amp: 0.35 });
+      continue;
+    }
+    // 汉字/其他：按码位分流，保持稳定（同一个字永远同一个口型）
+    const h = (code * 2654435761 >>> 0) % 100;
+    let v, amp;
+    if (h < 36) { v = 'a'; amp = 0.85; }
+    else if (h < 56) { v = 'o'; amp = 0.75; }
+    else if (h < 76) { v = 'e'; amp = 0.60; }
+    else if (h < 92) { v = 'i'; amp = 0.45; }
+    else { v = 'u'; amp = 0.55; }
+    out.push({ v, amp });
+  }
+  return out;
+}
+  // ---------- 对外接口 ----------
+  const Doll = {
+    ready: false,
+
+    async loadPresets() {
+      const r = await fetch('/web/presets.json');
+      state.presets = await r.json();
+    },
+
+    async loadExpressions() {
+      const r = await fetch('/model/大肥鱼.model3.json');
+      const cfg = await r.json();
+      const list = cfg?.FileReferences?.Expressions || [];
+      for (const it of list) {
+        try {
+          const res = await fetch('/model/' + it.File);
+          const def = await res.json();
+          state.faceTable[it.Name] = (def.Parameters || []).map(p => ({
+            id: p.Id, value: p.Value, blend: p.Blend || 'Add',
+          }));
+        } catch {}
+      }
+    },
+
+    setFace(name) {
+      state.face = (name && state.faceTable[name]) ? state.faceTable[name] : [];
+    },
+
+    /** 回到初始状态：撒掉保持的姿态和表情 */
+  /** 照鲸语的做法：关键帧里写任意参数名，按时间插值播放 */
+  playTrajectory(spec) {
+    if (!spec || !Array.isArray(spec.frames) || !spec.frames.length) return false;
+    state.traj = state.traj || [];
+    state.hold = [];
+    state.face = [];
+    // 不再整体关追踪：只由上面 held 集合把动画用到的管道让出来，其余照常跟鼠标
+    state.trackTarget = 1;
+    // 预退场要归零的是「这条动画真正会用到的管道」——从帧里扫出来，没用到的参数一概不碰
+    const usedSet = new Set();
+    for (const fr of spec.frames) {
+      for (const k of Object.keys(fr.values || {})) usedSet.add(k);
+    }
+    const used = Array.from(usedSet);
+    const snap = {};
+    const cCore = state.model && state.model.internalModel && state.model.internalModel.coreModel;
+    // 从自建账本里取"播放前这一刻屏幕上的值"（核心模型读回不可信）
+    state.lastV = state.lastV || {};
+    let maxSnap = 0;
+    for (const id of used) {
+      const v = (typeof state.lastV[id] === 'number') ? state.lastV[id] : 0;
+      snap[id] = v;
+      const home = (id === 'ParamEyeLOpen' || id === 'ParamEyeROpen') ? 1 : 0;
+      if (Math.abs(v - home) > maxSnap) maxSnap = Math.abs(v - home);
+    }
+    // 用到的管道本来就在本位附近 → 没有东西可归零，直接开播，别让那 640ms 变成干等
+    const wantsPre = (spec.preDelay === 0) ? 0
+                    : (typeof spec.preDelay === 'number' ? spec.preDelay : 640);
+    const PRE = (maxSnap < 0.02) ? 0 : wantsPre;
+    const startAt = performance.now() + (spec.delay || 0) + PRE;
+    try {
+      if (Array.isArray(spec.motions)) {
+        state.gestureTimers = (state.gestureTimers || []).filter(t => { clearTimeout(t); return false });
+        for (const m of spec.motions) {
+          const [at, group, index] = m;
+          state.gestureTimers.push(setTimeout(() => { try { Doll.playMotion(group, index || 0, 0) } catch (e7) { } }, Math.max(0, (spec.delay || 0) + PRE + at)));
+        }
+      }
+    } catch (e7b) { }
+    state.traj.push({
+      start: startAt,
+      dur: Math.max(200, (spec.duration || 2) * 1000),
+      frames: spec.frames,
+      used,
+      snap,
+      preMs: PRE,
+    });
+    // 埋点：上报真实延迟，验证动作库那条路有没有走 PRE
+    try {
+      fetch('/api/diag', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ PRE_CHECK: {
+          delayMs: Math.round(startAt - performance.now()),
+          preDelay: PRE,
+          frames: (spec.frames || []).length,
+          used: used.length,
+          usedList: used.join(','),
+          maxSnap: Number(maxSnap.toFixed(3)),
+          via: 'playTrajectory',
+          now: Date.now(),
+        } })
+      }).catch(() => {});
+    } catch (eD) { }
+    return true;
+  },
+
+  resetPose() {
+    try { (state.gestureTimers || []).forEach(t => clearTimeout(t)); state.gestureTimers = [] } catch (e) { }
+    state.hold = [];       // 用空数组，不能给 null —— 渲染每帧会读它，null 会算成 NaN，整个人消失
+    state.holdStart = 0;
+    state.face = [];
+    // 只收「当前正在用的那个手势」，别把三支退场全播一遍
+    // （以前写死三支，导致每次动作末尾都演一遍「收起狗尾草」）
+    const ag = state.activeGesture;
+    if (ag && GESTURE_DEFS[ag]) {
+      try { this.playMotion(GESTURE_DEFS[ag].group, GESTURE_DEFS[ag].exit, 300) } catch (e) { }
+    }
+    state.activeGesture = null;
+  },
+
+  /** 播放一段动作（预设名或原生动作） */
+    playPreset(id, durationMs) {
+      const g = state.presets?.gestures?.[id];
+      if (!g) return false;
+      state.hold = g.frames;
+      state.holdStart = performance.now();
+      // 手势可以带 motions：[[时间ms, '组', 序号], ...]，到点播原生动画（比如摆手）
+      try {
+        state.gestureTimers = (state.gestureTimers || []).filter(t => { clearTimeout(t); return false });
+        if (Array.isArray(g.motions)) {
+          for (const m of g.motions) {
+            const [at, group, index] = m;
+            state.gestureTimers.push(setTimeout(() => {
+              try { Doll.playMotion(group, index || 0, 0) } catch (e) { }
+            }, Math.max(0, at)));
+          }
+        }
+      } catch (e) { }
+      // 超过帧长就停在末帧（选项 a）
+      return true;
+    },
+
+    playMotion(group, index, durationMs) {
+      const m = state.model;
+      if (!m) return false;
+      try {
+        const r = m.motion(group, index, 3);
+        fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: [group, index], ok: !!r, g1: !!(m.internalModel.motionManager.groups && m.internalModel.motionManager.groups[group]) }) });
+        return true;
+      } catch (e) {
+        fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: [group, index], err: String((e && e.message) || e) }) });
+        return false;
+      }
+    },
+
+    /** 设置身体姿态（-1..1 通道值），持续到下次改动 */
+    pose(obj) {
+      if (!state.presets) return false;
+      for (const [ch, v] of Object.entries(obj || {})) {
+        const ids = state.presets.channels[ch];
+        if (ids) applyChannel(ch, v, ids);
+      }
+      return true;
+    },
+
+    say(text, durationMs) {
+      bubbleText.textContent = text;
+      bubble.classList.add('on');
+      state.speaking = true;
+      // 口型序列：一个字一个音节，标点闭合
+      try {
+        const slots = buildMouthSlots(text);
+        state.mouthSlots = slots;
+        state.mouthStart = performance.now();
+        const slow = Number(state.mouthSlow) > 0 ? Number(state.mouthSlow) : 1.4;
+        slots.per = slots.length ? Math.max(80, (Math.max(300, durationMs) / slots.length) * slow) : 120;
+      } catch (e) { state.mouthSlots = null; }
+      clearTimeout(this._sayTimer);
+      this._sayTimer = setTimeout(() => {
+        state.speaking = false;
+        state.mouthSlots = null;
+        bubble.classList.remove('on');
+      }, Math.max(300, durationMs));
+    },
+
+    stopSpeaking() {
+      state.speaking = false;
+      bubble.classList.remove('on');
+      clearTimeout(this._sayTimer);
+    },
+
+    setFollow(on) { state.follow = !!on; },
+
+    clearFace() { state.face = []; },
+  };
+  Doll.playGesture = playGesture;
+  window.Doll = Doll;
+  window.__whaleState = state;   // 调试用：可改 framing/zoom 后调 state.fit()
+
+  // ---------- 表演调度 ----------
+  let actionTable = null;
+  let runToken = 0;
+
+  async function loadActionTable() {
+    try {
+      const r = await fetch('/web/actions.json');
+      actionTable = await r.json();
+    } catch { actionTable = { map: {}, presets: {}, fallback: {} } }
+  }
+
+  function pickAction(step) {
+    const t = actionTable || {};
+    const key = step.emotion;
+    const rule = (key && t.map && t.map[key]) || t.fallback || {};
+    return rule;
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)) }
+
+  /**
+   * 一条动作轨 + 一条说话轨，并行跑。
+   * 原稿 5.2.2.2：同时输出文本和动作，谁长等谁，然后一起进下一拍。
+   */
+  async function playActionStep(step, my) {
+    if (my !== runToken) return;
+    // 有手势就同时播手势（手部原生动画）+ 关键帧（身体/表情）
+    if (step.gesture) {
+      try { playGesture(step.gesture); } catch (e) { }
+    }
+    if (step.frames && step.frames.length) {
+      try {
+        Doll.playTrajectory({
+          duration: Math.max(0.4, step.duration / 1000),
+          frames: step.frames,
+        });
+        await sleep(step.duration);
+        return;
+      } catch (e) { }
+    }
+    const rule = pickAction(step);
+    Doll.setFace(rule && rule.expression ? rule.expression : null);
+    if (rule && rule.motion) {
+      Doll.playMotion(rule.motion.group, rule.motion.index, step.duration);
+    } else if (rule && rule.preset) {
+      Doll.playPreset(rule.preset, step.duration);
+    }
+    await sleep(step.duration);
+  }
+
+  async function speakSteps(says, my) {
+    for (const s of says) {
+      if (my !== runToken) return;
+      Doll.say(s.text, s.duration);
+      await sleep(s.duration);
+    }
+  }
+
+  async function perform(plan) {
+    const my = ++runToken;
+    const steps = plan.steps || [];
+    let i = 0;
+    while (i < steps.length) {
+      if (my !== runToken) return;
+      const s = steps[i];
+
+      if (s.kind === 'action') {
+        // 这一拍：一个动作 + 紧跟其后的所有文字
+        const actSteps = [s];
+        let j = i + 1;
+        const says = [];
+        while (j < steps.length && steps[j].kind === 'say') { says.push(steps[j]); j++; }
+
+        // 两轨同时开跑，然后等「更长的那个」
+        const actDur = actSteps.reduce((a, x) => a + (x.duration || 0), 0);
+        const sayDur = says.reduce((a, x) => a + (x.duration || 0), 0);
+        const pAct = (async () => {
+          for (const a of actSteps) { if (my !== runToken) return; await playActionStep(a, my); }
+        })();
+        const pSay = says.length ? speakSteps(says, my) : Promise.resolve();
+        // 差多少补多少：动作/文字谁短，另一条补齐
+        const waitMs = Math.max(actDur, sayDur);
+        const pWait = sleep(waitMs);
+        await Promise.all([pAct, pSay, pWait]);
+        i = j;
+      } else {
+        // 纯文字，没有动作块
+        Doll.say(s.text, s.duration);
+        await sleep(s.duration);
+        i++;
+      }
+    }
+    if (my === runToken) {
+      Doll.stopSpeaking();
+      Doll.setFace(null);
+    }
+  }
+
+  // 供「动作制作」窗口的 iframe 控制（同源）
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    const d = e.data || {};
+    try {
+      if (d.type === 'whale-scrub') {
+        state.probe = Object.assign({}, d.values || {});
+        state.traj = [];
+        state.hold = [];
+      } else if (d.type === 'whale-play') {
+        state.probe = {};
+        state.hold = [];
+        // 编辑器预览：preDelay 传 0 就不要那 640ms 过渡
+        Doll.playTrajectory({ duration: d.duration || 2, frames: d.frames || [], preDelay: (typeof d.preDelay === 'number' ? d.preDelay : 640) });
+      } else if (d.type === 'whale-view') {
+        // 让模型自己重新渲染（保持清晰），而不是被 CSS 拉伸
+        if (typeof d.zoom === 'number') state.zoom = Math.max(0.3, Math.min(6, d.zoom));
+        if (typeof state.fit === 'function') state.fit();
+        try {
+          if (typeof app !== 'undefined' && app && app.stage) {
+            app.stage.position.set(Number(d.panX) || 0, Number(d.panY) || 0);
+          }
+        } catch (e2) { }
+      } else if (d.type === 'whale-stop') {
+        state.traj = []; state.probe = {};
+      }
+    } catch (err) { }
+  });
+  async function startStream() {
+    try {
+      // EventSource 不能带 Header，改走 ?token=；页面同源，可从 /api/token 取。
+      const tr = await fetch('/api/token');
+      const tj = await tr.json();
+      if (!tj || !tj.token) throw new Error('拿不到令牌');
+      const es = new EventSource('/api/pet-stream?token=' + encodeURIComponent(tj.token));
+      es.onmessage = (evt) => {
+        let msg;
+        try { msg = JSON.parse(evt.data) } catch { return }
+        if (msg.kind === 'preparing') {
+          // 预备中：给个即时反馈（气泡「…」+ 思考表情），别让画面死着
+          try {
+            bubbleText.textContent = '…';
+            bubble.classList.add('on');
+            state.speaking = false;
+            Doll.setFace('圈圈眼');
+            clearTimeout(window.__prepTimer);
+            window.__prepTimer = setTimeout(() => {
+              try { bubble.classList.remove('on'); Doll.setFace(null); } catch (e) { }
+            }, 6000);
+          } catch (e) { }
+        }
+        else if (msg.kind === 'perform') {
+          clearTimeout(window.__prepTimer);
+          try { Doll.setFace(null); } catch (e) { }
+          perform(msg.plan);
+        }
+        else if (msg.kind === 'stop') { runToken++; Doll.stopSpeaking(); Doll.setFace(null); }
+        else if (msg.kind === 'animate') {
+          const a = msg.action || {};
+          if (a.preset) Doll.playPreset(a.preset, msg.duration || 1500);
+          else if (a.motion) Doll.playMotion(a.motion.group, a.motion.index, msg.duration || 1500);
+          else if (a.frames) { state.hold = a.frames; state.holdStart = performance.now(); }
+        } else if (msg.kind === 'face') {
+          Doll.setFace(msg.expression === 'neutral' ? null :
+            ({ happy: '脸红', surprised: null, thinking: '圈圈眼' }[msg.expression] || null));
+        } else if (msg.kind === 'style') {
+          if (typeof window.__applyBubbleStyle === 'function') window.__applyBubbleStyle(msg.chatStyle);
+        }
+      };
+      es.onerror = () => { };
+    } catch { }
+  }
+
+  // 鼠标视线
+  window.addEventListener('pointermove', (e) => {
+    const w = window.innerWidth, h = window.innerHeight;
+    state.gaze.x = (e.clientX / w) * 2 - 1;
+    state.gaze.y = -((e.clientY / h) * 2 - 1);
+  });
+
+  // ---------- 启动 ----------
+  PIXI.live2d.Live2DModel.from(MODEL_DIR, { autoInteract: false })
+    .then(async (model) => {
+      state.model = model;
+      try { model.internalModel.renderer.setClippingMaskBufferSize(2048) } catch { }
+      app.stage.addChild(model);
+
+
+
+      const fit = () => {
+        // 用渲染器的舞台尺寸算，别用 window.innerWidth（它和舞台单位不一定一致）
+        const w = app.renderer.screen.width, h = app.renderer.screen.height;
+        // 拖动时窗口高频 resize 会让这里被反复调用，尺寸/取景没变就别重算
+        // （重算一次模型就跳一下，看起来像闪烁）
+        const key = w + 'x' + h + '|' + state.framing + '|' + state.zoom;
+        if (state._fitKey === key) return;
+        state._fitKey = key;
+        const im = model.internalModel;
+        const base = Math.min((w * 0.95) / im.originalWidth, (h * 0.98) / im.originalHeight);
+        const frameZoom = ({ full: 1, half: 1.9, close: 2.7 }[state.framing] || 1) * (state.zoom || 1);
+        model.scale.set(base * frameZoom);
+        model.pivot.set(0, 0);
+        model.anchor.set(0, 0);   // 用左上角定位，不依赖锚点语义
+
+        // 直接用算出来的高度，别信 model.height（有时是旧值）
+        const mh = im.originalHeight * base * frameZoom;
+        const mw = im.originalWidth * base * frameZoom;
+        const faceRatio = 0.14;
+        const faceTarget = ({ full: null, half: 0.30, close: 0.35 }[state.framing] || 0) * h;
+        let cy;
+        if (state.framing === 'full' || state.framing == null) {
+          cy = h / 2;                                  // 全身：整体居中
+          if (mh > h * 0.995) cy = mh * 0.5 + 4;        // 万一还是超高，顶到上边
+        } else {
+          cy = faceTarget + mh * (0.5 - faceRatio);     // 半身/近景：把脸钉在目标高度
+        }
+        model.position.set((w - mw) / 2, cy - mh / 2);
+        // 冻结原点：不能用每帧都在变的 model.width/height 算，否则自己拽自己，抖
+        state.origin = { x: (w - mw) / 2 + mw / 2, y: (cy - mh / 2) + mh * 0.14 };
+      };      state.fit = fit;
+      fit();
+      window.addEventListener('resize', fit);
+      fit();
+      setInterval(() => fit(), 1200);
+      try { new ResizeObserver(() => fit()).observe(document.body); } catch { }
+
+
+      await Doll.loadPresets();
+      await Doll.loadExpressions();
+      await loadActionTable();
+
+      // 必须挂在这里：待机动作和物理每帧都会覆盖参数，挂在渲染循环里会被冲掉
+      // 【删掉模型自带的待机摇摆】idle 组有 4 段循环动画，加载完自动播，
+      // 表现为「身体一直在摇」，而且会跟我们的动作抢参数。
+      try {
+        const mm = model.internalModel.motionManager;
+        if (mm) {
+          mm.groups.idle = undefined;      // 关掉自动待机
+          if (typeof mm.stopAllMotions === 'function') mm.stopAllMotions();
+        }
+      } catch (e) { }
+      // 布料物理开关：关掉后裙子/头发/尾巴不再自己摆
+      function applyPhysics(on) {
+        try {
+          const im = model.internalModel;
+          if (!im) return;
+          if (on) {
+            if (im.__savedPhysics) { im.physics = im.__savedPhysics; delete im.__savedPhysics; }
+          } else {
+            if (im.physics) { im.__savedPhysics = im.physics; im.physics = null; }
+          }
+        } catch (e) { }
+      }
+      window.__applyPhysics = applyPhysics;
+      try {
+        const pc = await fetch('/api/pet-flags').then(r => r.json());
+        state.physOn = !!(pc && pc.physics === true);
+        applyPhysics(state.physOn);
+        if (pc && Number(pc.mouthSlow) > 0) state.mouthSlow = Number(pc.mouthSlow);
+        applyBubbleStyle(pc && pc.chatStyle);
+      } catch (e) { applyPhysics(false); }
+
+      // 桌宠说话气泡的样式：跟聊天历史窗口同一套（字号、字色），改一处两处都变
+      function applyBubbleStyle(s) {
+        if (!s || typeof s !== 'object') return;
+        const fs = Number(s.fontSize) > 0 ? Math.max(10, Math.min(40, Number(s.fontSize))) : 14;
+        const color = /^#[0-9a-fA-F]{6}$/.test(String(s.textColor || '')) ? s.textColor : '#e6f0fa';
+        bubble.style.setProperty('--bubble-fs', fs + 'px');
+        bubble.style.setProperty('--bubble-color', color);
+      }
+      window.__applyBubbleStyle = applyBubbleStyle;
+
+      model.internalModel.on('beforeModelUpdate', tick);
+
+      // PositionX/Y/Z 是模型级变换参数：写在 beforeModelUpdate 里会被模型自己的变换
+      // 在 update() 时覆盖掉（实测画面只差 1%），写在帧外才生效（实测 10%）。
+      // 所以这三个单独在帧外补写，值从 state.lastV 这本账里取。
+      if (!window.__posFlush) {
+        window.__posFlush = setInterval(() => {
+          try {
+            const cc0 = state.model && state.model.internalModel && state.model.internalModel.coreModel;
+            if (!cc0 || !state.lastV) return;
+            for (let i = 0; i < 3; i++) {
+              const k = ['PositionX', 'PositionY', 'PositionZ'][i];
+              const v = state.lastV[k];
+              if (typeof v === 'number') cc0.setParameterValueById(k, v);
+            }
+          } catch (e) { }
+        }, 16);
+      }
+      Doll.ready = true;
+      startStream();
+      window.parent?.postMessage?.({ type: 'doll-ready' }, '*');
+    })
+    .catch(e => fail(e?.message || String(e)));
+})();
+</script>
+</body>
+</html>

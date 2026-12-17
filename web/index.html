@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>鲲chat · 设置</title>
+<style>
+  :root{--bg:#141b24;--panel:#1b2531;--line:#28394a;--txt:#c9d8e6;--dim:#7b93a8;--acc:#4f9de0;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.7 "Microsoft YaHei",system-ui,sans-serif;}
+  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;}
+  header h1{font-size:15px;margin:0;font-weight:600;color:#9ec9ef;}
+  .badge{font-size:11px;color:var(--dim);margin-left:auto;}
+  main{padding:16px 20px 40px;max-width:720px;}
+  fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 14px;background:var(--panel);}
+  legend{font-size:11px;color:var(--dim);padding:0 6px;}
+  .row{display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap;}
+  .row label{min-width:130px;color:#a9c0d4;}
+  .row .grow{flex:1;}
+  input[type=text],input[type=number],select{background:#111a24;border:1px solid #2c4257;color:var(--txt);
+    border-radius:6px;padding:5px 8px;font:12px inherit;min-width:80px;}
+  input[type=range]{width:180px;}
+  button{background:#243546;color:var(--txt);border:1px solid #35506d;border-radius:7px;padding:6px 12px;
+    font:12px "Microsoft YaHei";cursor:pointer;}
+  button:hover{background:#2f455c;color:#fff;}
+  button.primary{background:#2a6da8;border-color:#3d8dd0;color:#fff;}
+  .hint{font-size:11px;color:#5f778c;margin-top:4px;}
+  .val{color:var(--acc);font-variant-numeric:tabular-nums;min-width:44px;display:inline-block;}
+  textarea{width:100%;height:90px;background:#111a24;border:1px solid #2c4257;color:var(--txt);
+    border-radius:8px;padding:8px;font:13px/1.6 "Microsoft YaHei";resize:vertical;}
+  #log{font:11px/1.6 monospace;color:#6d879c;max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:8px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>鲲chat</h1>
+  <span class="badge" id="badge">连接中…</span>
+</header>
+
+<main>
+  <fieldset>
+    <legend>00 · 语言 / Language</legend>
+    <div class="row">
+      <label>界面语言</label>
+      <select id="lang">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+      <span class="hint">切换后所有窗口立即生效</span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>01 · 角色</legend>
+    <div class="row">
+      <label>在桌面上显示</label>
+      <input type="checkbox" id="showOnDesktop">
+    </div>
+    <div class="row">
+      <label>鼠标追踪</label>
+      <input type="checkbox" id="followCursor">
+    </div>
+    <div class="row">
+      <label>鼠标穿透</label>
+      <input type="checkbox" id="clickThrough">
+      <span class="hint">开启后无法通过点触与角色互动</span>
+    </div>
+    <div class="row">
+      <label>取景</label>
+      <select id="framing">
+        <option value="full">全身</option>
+        <option value="half">半身</option>
+        <option value="close">近景</option>
+      </select>
+      <label style="min-width:auto">大小</label>
+      <button data-zoom="-0.1">－</button>
+      <span class="val" id="zoomVal">1.00×</span>
+      <button data-zoom="0.1">＋</button>
+    </div>
+    <div class="row">
+      <label>画面帧率</label>
+      <select id="fps">
+        <option value="30">30 帧（省电）</option>
+        <option value="60">60 帧（顺滑）</option>
+      </select>
+      <span class="hint">即时生效</span>
+    </div>
+    <div class="row">
+      <label>鼠标追踪</label>
+      <button id="openTrack">打开调节页 →</button>
+      <span class="hint">调整鼠标追踪时的角色动作幅度</span>
+    </div>
+    <div class="row">
+      <label>动作编排</label>
+      <button id="openActions">打开动作编排 →</button>
+      <span class="hint">给情态挑手势、试播</span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>02 · 说话节奏</legend>
+    <div class="row">
+      <label>每单位字数</label>
+      <input type="number" id="unitChars" min="4" max="40" step="1">
+      <span class="hint">默认 10 个字算一个单位</span>
+    </div>
+    <div class="row">
+      <label>单位时长</label>
+      <input type="range" id="unitTime" min="0.6" max="2.5" step="0.1">
+      <span class="val" id="unitTimeVal">1.2s</span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>03 · 对话</legend>
+    <div class="row">
+      <label>目的会话</label>
+      <input type="text" id="sessionId" class="grow" readonly>
+    </div>
+    <div class="row">
+      <label>说一句试试</label>
+    </div>
+    <textarea id="tryText">（偏过头，又忍不住看回来）
+
+你真要试？
+
+（抬手理了下头发）
+
+行，那就试试。</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="tryBtn">送到桌宠</button>
+      <button id="sendBtn">发到对话（走 DSH）</button>
+    </div>
+    <div id="log"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>04 · 动作 AI（规则合成不出来时，让它现编）</legend>
+    <div class="row">
+      <label>接口地址</label>
+      <input type="text" id="aiBase" class="grow" placeholder="https://api.deepseek.com">
+    </div>
+    <div class="row">
+      <label>模型</label>
+      <input type="text" id="aiModel" class="grow" placeholder="deepseek-chat">
+    </div>
+    <div class="row">
+      <label>API 密钥</label>
+      <input type="password" id="aiKey" class="grow" placeholder="贴进来，保存后不再显示">
+    </div>
+    <div class="row">
+      <button id="aiSave" class="primary">保存</button>
+      <button id="aiTest">测试</button>
+      <button id="aiClear">清空（回到规则合成）</button>
+      <span class="hint" id="aiState" style="margin:0"></span>
+    </div>
+    <div class="hint">不填也能用——那就只走我用词表写的规则合成。填了之后，规则对不上的描写会交给模型现编，编出来还会存进动作库。</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>05 · 重置</legend>
+    <div class="row">
+      <button id="resetPos">重置位置</button>
+      <button id="resetAll">重置位置和配置</button>
+      <button id="quitApp" style="margin-left:auto">退出</button>
+    </div>
+  </fieldset>
+</main>
+
+<script src="/web/i18n.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+const log = s => { $('#log').textContent = s + '\n' + $('#log').textContent }
+let cfg = {}
+
+function fill(c) {
+  cfg = c
+  $('#showOnDesktop').checked = !!c.showOnDesktop
+  $('#followCursor').checked = c.followCursor !== false
+  $('#clickThrough').checked = !!c.clickThrough
+  $('#framing').value = c.framing || 'full'
+  $('#zoomVal').textContent = (c.zoom || 1).toFixed(2) + '×'
+  $('#unitChars').value = c.unitChars || 10
+  $('#unitTime').value = c.unitTime || 1.2
+  $('#unitTimeVal').textContent = (c.unitTime || 1.2).toFixed(1) + 's'
+  $('#sessionId').value = c.sessionId || ''
+  $('#lang').value = c.lang === 'en' ? 'en' : 'zh'
+  try { paintAI(c) } catch (e) { }
+  const ob = document.getElementById('openTrack'); if (ob && !ob.__b) { ob.__b = 1; ob.onclick = () => window.whale.openTrack()
+  const ab = document.getElementById('openActions'); if (ab && !ab.__b) { ab.__b = 1; ab.onclick = () => window.whale.openActions() } }
+}
+
+async function boot() {
+  fill(await window.whale.getConfig())
+  try {
+    const cfgLang = cfg.lang === 'en' ? 'en' : 'zh'
+    localStorage.setItem('kunchat.lang', cfgLang)
+    if (window.i18n && i18n.lang !== cfgLang) { location.reload(); return }
+  } catch { }
+  try {
+    const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/ping')
+    const j = await r.json()
+    $('#badge').textContent = `服务在跑 · 桌宠 ${j.petClients} 个连接`
+  } catch { $('#badge').textContent = '服务没起来' }
+}
+
+$('#showOnDesktop').onchange = async e => { fill(await window.whale.setVisible(e.target.checked)) }
+$('#lang').onchange = async e => {
+  const l = e.target.value === 'en' ? 'en' : 'zh'
+  try { localStorage.setItem('kunchat.lang', l) } catch { }
+  try { await window.whale.setConfig({ lang: l }) } catch { }
+  location.reload()
+}
+$('#clickThrough').onchange = async e => { fill(await window.whale.setClickThrough(e.target.checked)) }
+$('#followCursor').onchange = async e => { fill(await window.whale.setConfig({ followCursor: e.target.checked })) }
+$('#framing').onchange = async e => { fill(await window.whale.setFraming(e.target.value)) }
+document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = async () => {
+  const z = Math.max(0.6, Math.min(1.8, (cfg.zoom || 1) + Number(b.dataset.zoom)))
+  fill(await window.whale.setZoom(z))
+})
+$('#unitChars').onchange = async e => { fill(await window.whale.setConfig({ unitChars: Number(e.target.value) || 10 })) }
+$('#unitTime').oninput = e => { $('#unitTimeVal').textContent = Number(e.target.value).toFixed(1) + 's' }
+$('#unitTime').onchange = async e => { fill(await window.whale.setConfig({ unitTime: Number(e.target.value) || 1.2 })) }
+
+$('#tryBtn').onclick = async () => {
+  const text = $('#tryText').value
+  try {
+    const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/say', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await token() },
+      body: JSON.stringify({ text }),
+    })
+    const j = await r.json()
+    log(`推送成功：${j.steps?.length || 0} 段，${Math.round(j.totalSec || 0)} 秒`)
+  } catch (e) { log('推送失败：' + e.message) }
+}
+
+$('#sendBtn').onclick = async () => {
+  const text = $('#tryText').value
+  try {
+    const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/agent-input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await token() },
+      body: JSON.stringify({ text }),
+    })
+    const j = await r.json()
+    log('已进队列 id=' + j.id + '（等 DSH 那边来取）')
+  } catch (e) { log('发送失败：' + e.message) }
+}
+
+let _tok = null
+async function token() {
+  if (_tok) return _tok
+  try {
+    const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/token')
+    _tok = (await r.json()).token
+  } catch { _tok = '' }
+  return _tok
+}
+
+// ---- 动作 AI ----
+const maskKey = k => (k && k.length > 8) ? (k.slice(0, 4) + '…' + k.slice(-4)) : (k || '')
+function paintAI(c) {
+  const a = (c && c.actionAI) || {}
+  $('#aiBase').value = a.baseUrl || ''
+  $('#aiModel').value = a.model || ''
+  // 密钥框留空，但不能空得让人以为没存——底下那行把存的是哪把钥匙写出来
+  $('#aiKey').value = ''
+  $('#aiKey').placeholder = a.apiKey ? ('已保存 ' + maskKey(a.apiKey) + '，要换就贴新的') : '贴进来'
+  const on = !!(a.baseUrl && a.apiKey && a.model)
+  const st = $('#aiState')
+  st.textContent = on
+    ? ('● 已启用 · 密钥 ' + maskKey(a.apiKey))
+    : '○ 未启用，只用规则合成'
+  st.style.color = on ? '#7fd6a8' : '#7b93a8'
+}
+async function postConfig(patch) {
+  const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() },
+    body: JSON.stringify(patch),
+  })
+  return await r.json()
+}
+$('#aiSave').onclick = async () => {
+  const old = cfg.actionAI || {}
+  const typed = $('#aiKey').value.trim()
+  if (typed && typed.length > 200) {
+    $('#aiState').textContent = '✕ 密钥栏里贴了一大段文本（' + typed.length + ' 个字符），不是 key'
+    $('#aiState').style.color = '#f08a8a'
+    return
+  }
+  if (typed && !/^[A-Za-z0-9_\-.]{16,200}$/.test(typed)) {
+    $('#aiState').textContent = '✕ 这个不像密钥（只该有字母数字和 - _ .）'
+    $('#aiState').style.color = '#f08a8a'
+    return
+  }
+  const patch = {
+    baseUrl: $('#aiBase').value.trim() || 'https://api.deepseek.com',
+    model: $('#aiModel').value.trim() || 'deepseek-chat',
+  }
+  // 只在自己贴了新 key 时才带上 apiKey；否则让服务端沿用已存的那把
+  if (typed) patch.apiKey = typed
+  const j = await postConfig({ actionAI: patch })
+  cfg.actionAI = j.actionAI || patch
+  paintAI(cfg)
+  const ok = !!(cfg.actionAI && cfg.actionAI.apiKey)
+  log(ok ? ('动作 AI 已保存 · 密钥 ' + maskKey(cfg.actionAI.apiKey) + ' · 重启后仍在')
+         : '动作 AI 已保存，但密钥是空的，等于没开')
+}
+$('#aiTest').onclick = async () => {
+  const st = $('#aiState')
+  st.style.color = '#d9b06a'
+  st.textContent = '… 正在试：先看通不通，再让它编一条'
+  try {
+    const r = await fetch('http://127.0.0.1:' + cfg.port + '/api/actionai-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() },
+      body: JSON.stringify({}),
+    })
+    const j = await r.json()
+    if (j.ok) {
+      st.style.color = '#7fd6a8'
+      st.textContent = '● 能编 · ' + j.frames + ' 帧 / ' + j.params.length + ' 个参数 / ' + j.ms + 'ms'
+      log('测试通过：它现编出一条 ' + j.frames + ' 帧的动作（' + (j.params || []).join(',') + '）')
+    } else {
+      st.style.color = '#f08a8a'
+      st.textContent = '✕ ' + (j.stage === 'connect' ? '连不上' : '编不出') + '：' + j.detail
+      log('测试失败：' + j.detail)
+    }
+  } catch (e) {
+    st.style.color = '#f08a8a'
+    st.textContent = '✕ 请求失败：' + e.message
+  }
+}
+
+$('#aiClear').onclick = async () => {
+  const j = await postConfig({ actionAI: null })
+  cfg.actionAI = j.actionAI || null
+  paintAI(cfg)
+  log('已清空，回到规则合成')
+}
+
+$('#resetPos').onclick = async () => { fill(await window.whale.reset(false)); log('位置已重置') }
+$('#resetAll').onclick = async () => { fill(await window.whale.reset(true)); log('位置和配置已重置') }
+$('#quitApp').onclick = () => window.whale.quit()
+
+boot()
+</script>
+</body>
+</html>
